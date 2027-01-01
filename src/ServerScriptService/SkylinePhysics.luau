@@ -12,6 +12,13 @@ rayParams.FilterType = Enum.RaycastFilterType.Include
 rayParams.RespectCanCollide = true
 rayParams.IgnoreWater = true
 
+-- Handling. Speeds are studs per second.
+local TOP_SPEED, REVERSE_SPEED, NITRO_SPEED, MINI_SPEED = 60, 30, 84, 73
+local LAUNCH_ACCEL, CRUISE_ACCEL = 72, 32 -- strong off the line, easing towards top speed
+-- Seconds of drifting for each mini-turbo tier, and how long its boost lasts.
+local TIERS = { { charge = .6, boost = .55 }, { charge = 1.25, boost = 1 } }
+local RELEASE_KICK = 9
+
 local function getParams()
 	local arena = workspace:FindFirstChild("FallArena")
 	if arena and arena ~= cachedArena then
@@ -128,8 +135,30 @@ local function step(r, dt, cfg, t)
 	local speed = r.velocity.Magnitude
 	r.boost = math.max(0, (r.boost or 0) - dt)
 	r.tap = math.max(0, (r.tap or 0) - dt)
+	r.mini = math.max(0, (r.mini or 0) - dt)
+	r.charge = r.charge or 0
 	r.sliding = not r.air and abs(r.speed) > (gripScale < 0.8 and 18 or 28) and abs(r.s) > .48
 	local turbo = r.boost > 0
+	-- Drifting one way builds charge. Straightening out or flicking the other way releases it.
+	-- Losing the slide by hitting something forfeits it; charge is kept while airborne.
+	local side = math.sign(r.s)
+	if r.sliding and (r.charge == 0 or r.driftSide == side) then
+		r.driftSide = side
+		r.charge += dt
+	elseif r.charge > 0 and not r.air then
+		local steeringOut = abs(r.s) <= .48 or side ~= r.driftSide
+		if steeringOut and r.speed > 24 and r.t > 0 then
+			for i = #TIERS, 1, -1 do
+				if r.charge >= TIERS[i].charge then
+					r.mini = TIERS[i].boost
+					r.velocity += CFrame.Angles(0, r.yaw, 0).LookVector * RELEASE_KICK
+					break
+				end
+			end
+		end
+		r.charge = 0
+	end
+	local mini = r.mini > 0
 	local fraction = clamp((speed - 1) / 54, 0, 1)
 	local rate = 3.05 * fraction * (1.65 - .65 * fraction)
 	local reverse = r.velocity:Dot(CFrame.Angles(0, r.yaw, 0).LookVector) < 0
@@ -144,12 +173,13 @@ local function step(r, dt, cfg, t)
 	local along = r.velocity:Dot(forward)
 	local slip = r.velocity - forward * along
 	local braking = along * r.t < 0
-	local target = r.t * (r.t < 0 and 27 or turbo and 78 or 55)
-	local accel = braking and 110 or r.t == 0 and 36 or turbo and 155 or 24
+	local target = r.t * (r.t < 0 and REVERSE_SPEED or turbo and NITRO_SPEED or mini and MINI_SPEED or TOP_SPEED)
+	local cruise = LAUNCH_ACCEL + (CRUISE_ACCEL - LAUNCH_ACCEL) * clamp(abs(along) / TOP_SPEED, 0, 1)
+	local accel = braking and 125 or r.t == 0 and 40 or (turbo or mini) and 155 or cruise
 	local drive = clamp((target - along) * 3.6, -accel, accel)
 	local latGrip = (r.sliding and 6.45 or 10.5) * gripScale * grip
 	r.velocity += forward * drive * grip * dt - slip * (1 - math.exp(-latGrip * dt))
-	if r.velocity.Magnitude > 78 then r.velocity = r.velocity.Unit * 78 end
+	if r.velocity.Magnitude > NITRO_SPEED then r.velocity = r.velocity.Unit * NITRO_SPEED end
 
 	local oldGround, oldDir, oldH = groundAt(r.pos, cfg, t)
 	r.pos += r.velocity * dt
@@ -196,6 +226,9 @@ return function(r, dt, cfg, t)
 	t = t or 0
 	local steps = math.max(1, math.ceil(dt * 120))
 	for i = 1, steps do step(r, dt / steps, cfg, t) end
+	-- 0 none, 1 drifting, 2 and 3 charged tiers, 4 nitro, 5 mini-turbo
+	r.stage = r.boost > 0 and 4 or r.mini > 0 and 5 or r.charge >= TIERS[2].charge and 3
+		or r.charge >= TIERS[1].charge and 2 or r.sliding and 1 or 0
 	local fell = r.pos.Y < (cfg.hazardY or 55)
 	return CFrame.new(r.pos) * CFrame.Angles(0, r.yaw, 0) * CFrame.Angles(r.pitch, 0, r.roll), fell
 end

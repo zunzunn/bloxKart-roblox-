@@ -49,6 +49,9 @@ local function rollPickup()
 	if math.random(100) <= 14 then return "Shield" end
 	return otherItems[math.random(#otherItems)]
 end
+local MAX_RACERS = 12
+local HIT_RADIUS = 5.1 -- forgiving: the kart body is roughly 2.5 wide by 4.4 long from its centre
+local PICKUP_RADIUS = 6.5
 local active = false
 local now, finish, again = 0, 0, 0
 
@@ -105,6 +108,8 @@ local function spawnKart(r)
 	if currentCfg.spawns and #currentCfg.spawns > 0 then
 		r.pos = currentCfg.spawns[(r.slot % #currentCfg.spawns) + 1]
 		r.yaw = math.atan2(r.pos.X, r.pos.Z)
+		-- Past one kart per marked spawn, start a second row further in.
+		if r.slot >= #currentCfg.spawns then r.pos -= (r.pos * V(1, 0, 1)).Unit * 12 end
 	else
 		local sr = currentCfg.spawnRadius or (currentCfg.half * 0.74)
 		r.pos = V(math.sin(a) * sr, currentCfg.floorY, math.cos(a) * sr)
@@ -120,6 +125,8 @@ local function spawnKart(r)
 	r.released = nil
 	r.sliding = false
 	r.boost = 0
+	r.mini = 0
+	r.charge = 0
 	r.model:SetAttribute("Drift", 0)
 	r.velocity = Vector3.zero
 	r.air = false
@@ -151,7 +158,8 @@ local function join(p)
 	local used = {}
 	for _, r in racers do used[r.slot] = true end
 	while used[slot] do slot += 1 end
-	if slot >= 8 then return end
+	p:SetAttribute("Full", slot >= MAX_RACERS)
+	if slot >= MAX_RACERS then return end
 	local m = rs.SkyKart:Clone()
 	m.Name = "Kart_" .. p.UserId
 	local r = {model = m, p = p, slot = slot, t = 0, s = 0, last = -1, fire = 0}
@@ -161,7 +169,8 @@ local function join(p)
 	local function driver(c)
 		local head = c:WaitForChild("Head", 10)
 		if not head or racers[p] ~= r then return end
-		local root = c:WaitForChild("HumanoidRootPart")
+		local root = c:WaitForChild("HumanoidRootPart", 10)
+		if not root or racers[p] ~= r then return end
 		root.Anchored = true
 		root.CFrame = C(0, 45, 0)
 		local function hide(o)
@@ -217,6 +226,10 @@ Players.PlayerRemoving:Connect(function(p)
 	if r then
 		r.model:Destroy()
 		racers[p] = nil
+		-- Hand the free slot to anyone still waiting for one.
+		for _, waiting in Players:GetPlayers() do
+			if waiting ~= p and not racers[waiting] then join(waiting) end
+		end
 	end
 end)
 
@@ -362,8 +375,10 @@ input.OnServerEvent:Connect(function(p, t, s, fire)
 		end
 		return
 	end
-	if now - r.last < .015 or again > now then return end
+	if again > now then return end
 	if not r.ready or typeof(t) ~= "number" or typeof(s) ~= "number" or not (math.abs(t) <= 1 and math.abs(s) <= 1) then return end
+	-- Packets can bunch up in one frame. Skip duplicates, but never one that carries a shot.
+	if now - r.last < .015 and fire ~= true then return end
 	if math.abs(r.t) > .5 and math.abs(t) < .1 then r.released = now end
 	if math.abs(r.t) > .5 and math.abs(t) < .1 and r.released and now - r.released < .29 then
 		r.tap = .17
@@ -458,12 +473,12 @@ local function tickKart(p, r, dt)
 		input:FireClient(p, "Flight", phase or "Land")
 		r.flight = phase
 	end
-	local stage = r.boost > 0 and 4 or r.sliding and 1 or 0
+	local stage = r.stage
 	if r.model:GetAttribute("Drift") ~= stage then r.model:SetAttribute("Drift", stage) end
 	local dropFolder = arena:FindFirstChild("Drops")
 	if dropFolder and p:GetAttribute("Weapon") == "" then
 		for _, box in dropFolder:GetChildren() do
-			if not drops[box] and (box.Position - r.pos).Magnitude < 5.5 then
+			if not drops[box] and (box.Position - r.pos).Magnitude < PICKUP_RADIUS then
 				drops[box] = now + 4
 				box.Transparency = 1
 				for _, g in box:GetChildren() do
@@ -589,16 +604,16 @@ game:GetService("RunService").Heartbeat:Connect(function(dt)
 			local t = math.clamp((center - prev):Dot(segment) / math.max(.001, segment:Dot(segment)), 0, 1)
 			local nearest = prev + segment * t
 			local d = (center - nearest).Magnitude
-			if d < 4.65 and not clearPath(nearest, center) then return math.huge end
+			if d < HIT_RADIUS and not clearPath(nearest, center) then return math.huge end
 			return d
 		end
 		local gone = now >= h.expires or math.max(math.abs(v.X), math.abs(v.Z)) > currentCfg.half or wallHit or (b.Name == "Mine" and blocked(v)) or v.Y < 70.0
 		if active and not gone then
 			for p, r in racers do
-				if r.ready and rules:enemy(h.r, r) and not r.dead and now >= r.safe and distance(r) < 4.65 then
+				if r.ready and rules:enemy(h.r, r) and not r.dead and now >= r.safe and distance(r) < HIT_RADIUS then
 					if now < r.shield then
 						gone = true
-						if racers[h.r.p] then input:FireClient(h.r.p, "Hit", "Shield") end
+						if racers[h.r.p] then input:FireClient(h.r.p, "Hit", "Shield", r.pos) end
 						break
 					end
 					p:SetAttribute("Killer", h.r.p.UserId)
@@ -637,7 +652,7 @@ game:GetService("RunService").Heartbeat:Connect(function(dt)
 							r.velocity += (d.Magnitude > .01 and d.Unit or Vector3.xAxis) * 66 * force
 							r.air = true
 							r.up = 23 * force
-							if r ~= h.r and racers[h.r.p] then input:FireClient(h.r.p, "Hit", "Knock") end
+							if r ~= h.r and racers[h.r.p] then input:FireClient(h.r.p, "Hit", "Knock", r.pos) end
 						end
 					end
 				end

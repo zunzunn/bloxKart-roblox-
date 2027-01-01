@@ -307,7 +307,7 @@ return function(p,gui,label,play,cam)
    {"02   Use an item","Tap the item or press Space."},
    {"03   Start a match","Two drivers start a round."},
    {"04   Join in","Enter a match at any time."},
-  },"Use solo practice to learn the arena.")
+  },"Hold a hard turn to drift, then straighten out for a turbo.")
  end,false,.15)
  -- Garage: the camera moves in on the kart and the paint bar rises from below.
  local viewHome={}
@@ -524,10 +524,10 @@ return function(p,gui,label,play,cam)
  end
 
  local function modeCard(i,x,w,heading,sub,theme,isNew)
-  local card,cs=buildCard(mapModal,x,.645,w,.30,heading,sub,theme,"8",isNew,function() pickMode(i) end)
+  local card,cs=buildCard(mapModal,x,.645,w,.30,heading,sub,theme,"12",isNew,function() pickMode(i) end)
   modeCards[i]={card=card,stroke=cs,badge=selectedBadge(card,.045,.56)}
  end
- modeCard(2,.035,.205,"Team Battle","4v4 • Teams",{a="246ce0",b="123e94",c="4db2ff",thumb="TeamBattle"},true)
+ modeCard(2,.035,.205,"Team Battle","Red vs Blue",{a="246ce0",b="123e94",c="4db2ff",thumb="TeamBattle"},true)
  modeCard(3,.26,.205,"Crown Chase","Hold the Crown",{a="6c3de0",b="3c1c8f",c="f5b82e",thumb="CrownChase"},false)
  modeCard(4,.525,.205,"Combat Race","Gates & Items",{a="19a88e",b="0f6b64",c="46e6b8",thumb="CombatRace"},true)
  buildCard(mapModal,.75,.645,.21,.30,"Coming Soon","More maps soon",{a="465269",b="273042",c="6c7a94",thumb="ComingSoon"},"12",false,fx.deny)

@@ -125,6 +125,9 @@ return function(gui,p,arena,fx)
   seconds.Text=state:match("(%d+)s$") or "Practice"
   seconds.TextSize=seconds.Text=="Practice" and 15 or 20
   local voting=arena:GetAttribute("Voting")
+  -- While voting, sit just above the list of modes so the result stays readable.
+  local h=gui.AbsoluteSize.Y
+  watching.Position=px(gui.AbsoluteSize.X*.5-160*screenScale,voting and h*.2625-46*screenScale or h*.26)
   fx.present(watching,down or voting==true,scales[watching],rest)
   if down then
    local killer=game.Players:GetPlayerByUserId(p:GetAttribute("Killer") or 0)

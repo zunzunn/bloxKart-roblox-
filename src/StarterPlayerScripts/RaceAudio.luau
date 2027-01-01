@@ -1,6 +1,6 @@
 -- Turns kart state and server events into sound. Playback lives in AudioManager.
 local Audio=require(script.Parent:WaitForChild("AudioManager"))
-local TOP_SPEED=78
+local TOP_SPEED=84
 return function(p,arena,event)
  local engine,slide=Audio.loop("Engine"),Audio.loop("Slide")
  local lastLaunch=0

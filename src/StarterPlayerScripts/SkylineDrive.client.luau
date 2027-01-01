@@ -12,8 +12,14 @@ local cam=workspace.CurrentCamera
 local playing=false
 local focus=Instance.new("DepthOfFieldEffect")
 focus.FocusDistance=16 focus.InFocusRadius=6 focus.FarIntensity=.37 focus.NearIntensity=0 focus.Parent=cam
+-- A kart is re-added to the arena after every knockout, so each effect marks the karts it has handled.
+-- The mark is a local child: re-adding a kart resets its attributes but keeps children made on this client.
+local function first(m,tag)
+ if m:FindFirstChild(tag) then return false end
+ Instance.new("Folder",m).Name=tag return true
+end
 local function watch(m)
- if m.Name==name or not m.Name:match("^Kart_") then return end
+ if m.Name==name or not m.Name:match("^Kart_") or not first(m,"Watched") then return end
  local function update(o)
  if o:IsA("BasePart") then o.LocalTransparencyModifier=m:GetAttribute("Entered") and 0 or 1 end end
  local function refresh() for _,o in m:GetDescendants() do update(o) end end
@@ -46,11 +52,11 @@ local play=label("▶  PLAY",.5,.82,.31,.13,"ff870d",true)
 local hint=label("FALL ARENA   /   BLOXKART",.5,.94,.48,.06,"172653")
 local weapon=label("",.5,.84,.28,.08,"6633c7") weapon.Visible=false
 local meter=label("",.5,.795,.126,.036,"127ac7") meter.Visible=false
-local colors={"548fc4","05cee9","ff8d18","ed4570"}
+local colors={"548fc4","05cee9","ff8d18","ed4570","ffb02e"}
 local function effects(m)
  if not m.Name:match("^Kart_") then return end
  local wheel=m:WaitForChild("Chassis",5)
- if not wheel then return end
+ if not wheel or not first(m,"TrailsFitted") then return end
  local trails={}
  for _,side in {-1,1} do
   local trail=Instance.new("Trail")
@@ -88,6 +94,8 @@ local fx=require(script.Parent:WaitForChild("InterfaceFX"))
 local show,hide=require(script.Parent:WaitForChild("Paddock"))(p,gui,label,play,cam)
 local mix=require(script.Parent:WaitForChild("RaceAudio"))(p,arena,event)
 local panel=require(script.Parent.RaceOverlay)(gui,p,arena,fx)
+local impact=require(script.Parent:WaitForChild("ImpactFX"))(gui,p,arena,fx)
+local Audio=require(script.Parent:WaitForChild("AudioManager"))
 local burst,showTools=require(script.Parent.KartParticles)(arena,gui,fx)
 local held={}
 local touch={}
@@ -104,6 +112,7 @@ end
 u.InputEnded:Connect(function(i) for k,v in held do if v==i then held[k]=nil end end end)
 local function start()
  if playing then return end
+ if p:GetAttribute("Full") then fx.deny(play) return end
  hide(function()
  playing=true
  focus:Destroy() event:FireServer("Play",play:GetAttribute("MapChoice"))
@@ -277,7 +286,7 @@ end
 local caption=label("",.905,.885,.118,.038,"156dcc") caption.Visible=false
 caption.Parent=weapon caption.AnchorPoint=Vector2.new(.5,.5)
 caption.Position=UDim2.fromScale(.5,.98) caption.Size=UDim2.fromScale(.87,.285)
-caption.ZIndex=weapon.ZIndex+4 caption.Font=Enum.Font.FredokaOne
+pad(caption,.06,.1) caption.ZIndex=weapon.ZIndex+4 caption.Font=Enum.Font.FredokaOne
 caption.UICorner.CornerRadius=UDim.new(0,10)
 caption.UIStroke.Thickness=3 caption.UIStroke.Color=Color3.fromHex("ffffff")
 caption.TextColor3=Color3.fromHex("ffffff") caption.TextStrokeTransparency=.15
@@ -316,6 +325,7 @@ end
 event.OnClientEvent:Connect(function(kind,value,radius)
  if kind=="Launch" then kick=value=="Rocket" and 1 or .4
  elseif kind=="Impact" or kind=="Shock" then
+  impact.blast(value,radius and .9 or .55)
   burst(value,"ff9628",radius and 29 or 18,26)
   local b=Instance.new("Part")
   b.Name="Blast" b.Shape=Enum.PartType.Ball b.Material=Enum.Material.Neon
@@ -323,6 +333,9 @@ event.OnClientEvent:Connect(function(kind,value,radius)
   b.Position=value b.Size=Vector3.one b.Color=Color3.fromRGB(255,190,40)
   if radius then b.Shape=Enum.PartType.Cylinder b.CFrame=CFrame.new(value)*CFrame.Angles(0,0,math.pi/2) b:SetAttribute("Radius",radius) end
   b.Parent=workspace bursts[b]=0
+ elseif not playing then return
+ elseif kind=="Hit" then impact.hit(value,radius)
+ elseif kind=="Elim" then impact.eliminated(value) burst(value.position,"ffd34d",34,34)
  end
 end)
 local function illuminate(model)
@@ -364,9 +377,11 @@ end)
 for _,b in arena:GetChildren() do skin(b) end
 local template=rs:WaitForChild("AbilityBox")
 local boxes={}
+local boxAge={} -- 0 to 1 while a respawned box pops in
+local boxScale=template:GetScale()
 local function rebuildBoxes()
  for pad,model in boxes do
-  if not pad:IsDescendantOf(arena) then model:Destroy() boxes[pad]=nil end
+  if not pad:IsDescendantOf(arena) then model:Destroy() boxes[pad]=nil boxAge[pad]=nil end
  end
  local folder=arena:FindFirstChild("Drops")
  if not folder then return end
@@ -459,7 +474,7 @@ end
 crown.WorldPivot=CFrame.identity
 local function styleKart(m)
  if not m.Name:match("^Kart_") then return end
- local body=m:WaitForChild("Chassis",5) if not body then return end
+ local body=m:WaitForChild("Chassis",5) if not body or not first(m,"Styled") then return end
  local line=Instance.new("Highlight") line.Adornee=m line.FillTransparency=.91 line.OutlineTransparency=.1 line.DepthMode=Enum.HighlightDepthMode.Occluded
  local function refresh()
   local side=m:GetAttribute("Side")
@@ -517,6 +532,19 @@ local function objectives(m)
 end
 
 local last,previous,focusPos
+local spawnSerial,deathHold,wasDown,reach,pace=nil,0,false,1,0
+local sightParams=RaycastParams.new()
+sightParams.FilterType=Enum.RaycastFilterType.Include sightParams.FilterDescendantsInstances={arena}
+sightParams.RespectCanCollide=true sightParams.IgnoreWater=true
+-- Pulls the camera in front of any solid map part between it and the kart.
+local function clearSight(eye,pos,dt)
+ local focus=pos+Vector3.new(0,4.5,0)
+ local line=eye.Position-focus
+ local hit=workspace:Spherecast(focus,.7,line,sightParams)
+ local wanted=hit and math.max(.28,hit.Distance/line.Magnitude) or 1
+ reach=wanted<reach and wanted or reach+(wanted-reach)*(1-math.exp(-6*dt))
+ return eye.Rotation+focus+line*reach
+end
 local poses = setmetatable({}, {__mode="k"})
 -- A single local visual attached to the chassis follows both network and rendered movement.
 local bubbles = {}
@@ -587,6 +615,14 @@ game:GetService("RunService").RenderStepped:Connect(function(dt)
  for pad,model in boxes do
   if pad.Parent and pad.Transparency<1 then
    local pos=pad.Position
+   if not model.Parent then
+    boxAge[pad]=boxAge[pad] and 0 or 1
+    if boxAge[pad]==0 and playing then Audio.playAt("BoxReady",pos,90) end
+   end
+   if boxAge[pad]<1 then
+    local age=math.min(1,boxAge[pad]+dt*3) boxAge[pad]=age
+    model:ScaleTo(boxScale*math.max(.05,game.TweenService:GetValue(age,Enum.EasingStyle.Back,Enum.EasingDirection.Out)))
+   end
    model:PivotTo(CFrame.new(pos+Vector3.new(0,3.75+.32*math.sin(elapsed*2+pos.X),0))*CFrame.Angles(0,elapsed*.92+.4,0))
    if not model.Parent then model.Parent=workspace end
   elseif model.Parent then model.Parent=nil end
@@ -596,9 +632,9 @@ game:GetService("RunService").RenderStepped:Connect(function(dt)
  if playing then
  objectives(m)
  local stage=m and m:GetAttribute("Drift") or 0
- fx.present(meter,stage==4)
- if stage>0 then
-  meter.Text="NITRO"
+ fx.present(meter,stage>=4)
+ if stage>=4 then
+  meter.Text=stage==5 and "TURBO" or "NITRO"
   meter.BackgroundColor3=Color3.fromHex(colors[stage])
  end
  mix(m,dt)
@@ -624,7 +660,19 @@ game:GetService("RunService").RenderStepped:Connect(function(dt)
  event:FireServer(math.clamp(t,-1,1),math.clamp(s,-1,1),fire)
  end end
  if not playing then show(dt) return end
- local target=p:GetAttribute("Down") and p:GetAttribute("Killer") or p.UserId
+ local shakeOffset,punch=impact.step(dt)
+ local down=p:GetAttribute("Down")==true
+ if down and not wasDown then deathHold=.7 end
+ wasDown=down
+ local serial=m and m:GetAttribute("SpawnSerial")
+ if serial and spawnSerial and serial~=spawnSerial then impact.respawned() last=nil end
+ spawnSerial=serial or spawnSerial
+ -- Stay on the explosion for a beat before cutting to the winner.
+ if down and deathHold>0 and last then
+  deathHold-=dt
+  cam.CFrame=last*shakeOffset return
+ end
+ local target=down and p:GetAttribute("Killer") or p.UserId
  if target~=previous then previous=target last=nil end
  if target~=p.UserId then
   m=arena:FindFirstChild("Kart_"..tostring(target))
@@ -642,11 +690,12 @@ game:GetService("RunService").RenderStepped:Connect(function(dt)
   -- Translate immediately with the chassis, ease only the chase angle.
   last=(last+(pos-focusPos)):Lerp(goal,1-math.exp(-13*dt))
  end
+ if focusPos then pace+=(math.min(1,(pos-focusPos).Magnitude/math.max(dt,.001)/60)-pace)*(1-math.exp(-5*dt)) end
  focusPos=pos
- local boost=m:GetAttribute("Drift")==4
- zoom+=((boost and 76 or 68)-zoom)*(1-math.exp(-7*dt))
- cam.CFrame=last*CFrame.new(0,.11*kick,.48*kick)
- cam.FieldOfView=zoom+kick*2
+ local boost=m:GetAttribute("Drift")
+ zoom+=((boost==4 and 84 or boost==5 and 78 or 66+5*pace)-zoom)*(1-math.exp(-7*dt))
+ cam.CFrame=clearSight(last,pos,dt)*CFrame.new(0,.11*kick,.48*kick)*shakeOffset
+ cam.FieldOfView=math.clamp(zoom+kick*2+punch,50,100)
  end
  cam.Focus=CFrame.new(pos)
 end)

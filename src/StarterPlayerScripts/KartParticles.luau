@@ -47,11 +47,17 @@ return function(arena,gui,fx)
  local function fit(m)
   if not m.Name:match("^Kart_") then return end
   local root=m:WaitForChild("Chassis",4) if not root then return end
-  local wheels,jets={},{}
+  -- Karts leave and re-enter the arena on every knockout: only fit each one once.
+  if m:FindFirstChild("ParticlesFitted") then return end
+  Instance.new("Folder",m).Name="ParticlesFitted"
+  local wheels,jets,sparks={},{},{}
   for _,side in {-1,1} do
    local wheel=Instance.new("Attachment",root) wheel.Position=Vector3.new(side*2.25,-.49,1.34)
    local smoke=emitter(wheel,"d6dff5",1.32,true) smoke.Speed=NumberRange.new(1.5,3.5)
    table.insert(wheels,smoke)
+   local spark=emitter(wheel,"05cee9",.8,false) spark.Rate=34 spark.Speed=NumberRange.new(7,14)
+   spark.EmissionDirection=Enum.NormalId.Back spark.Acceleration=Vector3.new(0,-20,0)
+   table.insert(sparks,spark)
    local pipe=Instance.new("Attachment",root) pipe.Position=Vector3.new(side*2.35,1.34,4.21)
    local jet=emitter(pipe,"44edff",1.05,false)
    jet.EmissionDirection=Enum.NormalId.Back jet.Speed=NumberRange.new(9,17) jet.SpreadAngle=Vector2.new(12,12)
@@ -59,21 +65,34 @@ return function(arena,gui,fx)
   end
   local function update()
    local stage=m:GetAttribute("Drift")
-   for _,e in wheels do e.Enabled=enabled and stage==1 end
-   for _,e in jets do e.Enabled=enabled and stage==4 end
+   for _,e in wheels do e.Enabled=enabled and stage~=nil and stage>=1 and stage<=3 end
+   for _,e in sparks do
+    e.Enabled=enabled and (stage==2 or stage==3)
+    e.Color=ColorSequence.new(Color3.fromHex(stage==3 and "ff8d18" or "05cee9"))
+   end
+   for _,e in jets do
+    e.Enabled=enabled and (stage==4 or stage==5)
+    e.Color=ColorSequence.new(Color3.fromHex(stage==5 and "ffb02e" or "44edff"))
+   end
   end
   active[m]=update update()
   m:GetAttributeChangedSignal("Drift"):Connect(update)
  end
  arena.ChildAdded:Connect(fit)
- arena.ChildRemoved:Connect(function(m) active[m]=nil end)
+ arena.ChildRemoved:Connect(function(m)
+  -- A knocked-out kart returns within a few seconds; one that stays away belongs to a player who left.
+  if active[m] then task.delay(10,function() if not m.Parent then active[m]=nil end end) end
+ end)
  for _,m in arena:GetChildren() do if m.Name:match("^Kart_") then task.spawn(fit,m) end end
  local function bindDrops(folder)
-  for _,box in folder:GetChildren() do
+  local function bindBox(box)
+   if not box:IsA("BasePart") then return end
    box:GetPropertyChangedSignal("Transparency"):Connect(function()
-    if box.Transparency==1 then burst(box.Position,"ffdf45",14,14) end
+    burst(box.Position,box.Transparency==1 and "ffdf45" or "7fe9ff",box.Transparency==1 and 18 or 9,14)
    end)
   end
+  for _,box in folder:GetChildren() do bindBox(box) end
+  folder.ChildAdded:Connect(bindBox)
  end
  local existingDrops=arena:FindFirstChild("Drops")
  if existingDrops then bindDrops(existingDrops) end
