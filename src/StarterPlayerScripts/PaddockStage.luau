@@ -97,9 +97,9 @@ return function(player,cam)
  disc(home,7.6,.9,HOME+V(0,.3,0),"27408f") disc(home,7.1,.3,HOME+V(0,.75,0),"ffcf3f") disc(home,6.5,.34,HOME+V(0,.78,0),"ffffff")
  local wheelTop=group(home,"Turntable",HOME)
  for i=0,7 do
-  local w=part(wheelTop,V(.12,1.9,4.6),C(HOME+V(0,.95,0))*A(0,i*math.pi/4,0)*C(0,0,-3.3),i%2==0 and "4fc3ff" or "8fe0ff") w.Size=V(2.2,.12,4.4)
+  local w=part(wheelTop,V(.12,1.9,4.6),C(HOME+V(0,.93+i%2*.04,0))*A(0,i*math.pi/4,0)*C(0,0,-3.3),i%2==0 and "4fc3ff" or "8fe0ff") w.Size=V(2.2,.12,4.4)
  end
- disc(home,2.2,.2,HOME+V(0,.95,0),"ffffff")
+ disc(home,2.2,.2,HOME+V(0,.99,0),"ffffff")
  table.insert(movers,function(t) wheelTop:PivotTo(C(HOME)*A(0,t*.25,0)) end)
  local FLOOR=1.05
  -- Start arch behind the kart
@@ -166,7 +166,23 @@ return function(player,cam)
  ---------------------------------------------------------------- kart
  local kart,kartId,livery
  local head,headRest,extras
- local hop,fall,wobble,wobbleSpeed=0,0,0,0
+ local hop,wobble,wobbleSpeed=0,0,0
+ -- A drop is a list of arcs worked out in advance, each {start time, upward speed, length, landing speed}.
+ local GRAVITY=70
+ local arcs,age={},0
+ local function bounce(height,speed)
+  arcs={} age=0
+  local at=0
+  for _=1,6 do
+   local hit=math.sqrt(speed*speed+2*GRAVITY*height)
+   local length=(speed+hit)/GRAVITY
+   table.insert(arcs,{at=at,height=height,speed=speed,length=length,hit=hit})
+   at+=length height=0 speed=hit*.4
+   if speed<1.2 then break end
+  end
+ end
+ -- The first drop waits until the kart, its driver and a steady frame rate are all there.
+ local waiting,waited,steady,loaded=true,0,0,false
  local heading=spring(math.rad(150),9)
  local leaving -- the previous kart, shrinking away
  local launch
@@ -180,7 +196,7 @@ return function(player,cam)
  end
  local dust=emitter("Dust","rbxasset://textures/particles/smoke_main.dds","ffffff",3.4,22,.6,2)
  local stars=emitter("Stars","rbxasset://textures/particles/sparkles_main.dds","ffe14d",1.9,26,.8,-26) stars.SpreadAngle=Vector2.new(70,70) stars.LightEmission=.6
- local outline=Instance.new("Highlight",world) outline.FillTransparency=1 outline.OutlineColor=hex("1b1f4b") outline.OutlineTransparency=.1 outline.DepthMode=Enum.HighlightDepthMode.Occluded
+ local outline=Instance.new("Highlight",world) outline.FillTransparency=1 outline.OutlineColor=hex("1b1f4b") outline.OutlineTransparency=.1 outline.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop
 
  local function findDriver()
   local real=player:FindFirstChild("Kart_"..player.UserId)
@@ -207,7 +223,8 @@ return function(player,cam)
   kart=Catalog.create(id) kart.Name="MenuKart"
   for _,o in kart:GetDescendants() do if o:IsA("BasePart") then o.Anchored=true end end
   if livery then Liveries.apply(kart,livery) end
-  hop=quiet and 0 or 15 fall=0 wobble=0
+  arcs={} hop=0 wobble=0 wobbleSpeed=0
+  if not quiet and not calm then bounce(13,0) hop=13 end
   kart:PivotTo(C(HOME+V(0,60,0))) kart.Parent=world outline.Adornee=kart
   seat()
  end
@@ -215,7 +232,7 @@ return function(player,cam)
   livery=i Liveries.apply(kart,i)
   wobbleSpeed+=4 stars:Emit(22)
  end
- function stage.poke() if hop<=0 then fall=-13 hop=.01 end end
+ function stage.poke() if #arcs==0 and not launch then bounce(0,15) end end
  function stage.turnBy(angle) heading.goal+=angle end
  function stage.face(angle) heading.goal=math.rad(angle) end
  function stage.setMap(i,quiet)
@@ -259,26 +276,33 @@ return function(player,cam)
 
  local time,poll,px,py=0,0,0,0
  function stage.step(dt,pointer)
+  local rawDt=dt
   time+=dt dt=math.min(dt,.05)
   local idle=calm and 0 or time
   for _,move in movers do move(idle,dt) end
   poll-=dt if poll<=0 then poll=.25 seat() end
 
   -- Kart: fall, bounce, settle.
-  if hop>0 then
-   fall+=78*dt hop-=fall*dt
-   if hop<=0 then
-    hop=0
-    if fall>9 then
-     dust:Emit(math.floor(fall*.9)) wobbleSpeed+=fall*.16
-     fall*=-.34 hop=.01
-     if stage.onLand then stage.onLand(math.min(1,-fall/12)) end
-    else fall=0 end
+  if waiting then
+   waited+=dt steady=rawDt<.028 and steady+1 or 0
+   if loaded and head and waited>.6 and steady>=10 or waited>5 then waiting=false end
+  elseif #arcs>0 then
+   age+=dt
+   while arcs[1] and age>=arcs[1].at+arcs[1].length do
+    local hit=table.remove(arcs,1).hit
+    wobbleSpeed+=hit*.13
+    if hit>9 then
+     dust:Emit(math.floor(hit*.8))
+     if stage.onLand then stage.onLand(math.min(1,hit/40)) end
+    end
    end
+   local arc=arcs[1]
+   local t=arc and age-arc.at or 0
+   hop=arc and math.max(0,arc.height+arc.speed*t-GRAVITY*t*t/2) or 0
   end
   wobbleSpeed+=(-210*wobble-11*wobbleSpeed)*dt wobble+=wobbleSpeed*dt
   local yaw=heading.step(dt)+(calm and 0 or .13*math.sin(time*.55))
-  local pose=C(HOME+V(0,FLOOR+.77+hop,0))*A(0,yaw,0)*A(wobble*.11,0,wobble*.05)
+  local pose=C(HOME+V(0,FLOOR+.77+(waiting and not calm and 60 or hop),0))*A(0,yaw,0)*A(wobble*.11,0,wobble*.05)
   if launch then
    launch+=dt
    local run=launch<.22 and -4*launch or -0.88+95*(launch-.22)^2
@@ -295,7 +319,7 @@ return function(player,cam)
    if leaving.age>=1 then leaving.model:Destroy() leaving=nil
    else
     leaving.model:ScaleTo(math.max(.05,1-leaving.age^2))
-    leaving.model:PivotTo(leaving.at*C(0,3*leaving.age,0)*A(0,leaving.age*5,0))
+    leaving.model:PivotTo(leaving.at*C(0,-.6*leaving.age,0)*A(0,leaving.age*5,0))
    end
   end
 
@@ -340,5 +364,11 @@ function stage.launch(fromMaps)
   applyLighting(arena,MapConfig.ById[arena:GetAttribute("MapId") or ""] or MapConfig.Default)
  end
  world.Parent=workspace
+ task.spawn(function()
+  local content=game:GetService("ContentProvider")
+  if kart then content:PreloadAsync({kart}) end
+  loaded=true
+  content:PreloadAsync(rs.KartModels:GetChildren())
+ end)
  return stage
 end
