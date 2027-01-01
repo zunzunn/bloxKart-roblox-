@@ -3,6 +3,7 @@ local rs = game.ReplicatedStorage
 local input = rs.KartInput
 local MapConfig = require(rs.MapConfig)
 local Liveries = require(rs.Liveries)
+local Abilities = require(rs.Abilities)
 local arena = workspace:WaitForChild("FallArena")
 
 local currentCfg = MapConfig.Default
@@ -80,11 +81,12 @@ local function equip(r, w)
 	local old = kart:FindFirstChild("Loadout")
 	if old then old:Destroy() end
 	if w == "" or not r.ready then return end
-	local kit = rs.Ordnance[w]:Clone()
+	local kit = Abilities.create(w)
 	kit.Name = "Loadout"
 	kit.PrimaryPart = kit.Root
 	kit:ScaleTo(w == "Mine" and .79 or .68)
 	local offset = C(2.48, 3.21, .4)
+	if w == "Shield" or w == "Nitro" then offset *= CFrame.Angles(0, math.pi, 0) end -- face the driver's camera
 	if w == "Mine" then offset *= CFrame.Angles(math.rad(-30), 0, 0) end
 	kit:PivotTo(kart:GetPivot() * offset)
 	kit:SetAttribute("Item", w)

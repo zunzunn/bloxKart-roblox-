@@ -33,12 +33,16 @@ return function(p,gui,label,play,cam)
  end
  local word1=logo("BLOX",.108,.26,.129,"e0ffff","009aff")
  local word2=logo("KART",.214,.31,.151,"ffbe44","ff4211")
- local shadow=frame(lobby,.383,compact and .585 or .667,.234,.042,"142954")
- shadow.BackgroundTransparency=.47 Instance.new("UICorner",shadow).CornerRadius=UDim.new(1,0)
  local view=Instance.new("ViewportFrame",lobby)
  view.Name="Showroom" view.BackgroundTransparency=1 view.Size=U(.52,compact and .39 or .442) view.Position=U(.24,compact and .245 or .285)
  view.Ambient=hex("dadcf7") view.LightColor=hex("fff5eb") view.LightDirection=Vector3.new(-.5,-1,-.7)
  local lens=Instance.new("Camera",view) lens.FieldOfView=33 view.CurrentCamera=lens
+ -- Podium under the kart, in the same 3D space so it moves with the camera.
+ for _,disc in {{9.9,.5,-1.02,"0f2f6b"},{9.6,.12,-.76,"55d8ff"},{9,.14,-.74,"2a63bd"},{6,.15,-.73,"3b7bd9"}} do
+  local o=Instance.new("Part") o.Name="Podium" o.Shape=Enum.PartType.Cylinder o.Anchored=true
+  o.Size=Vector3.new(disc[2],disc[1],disc[1]) o.CFrame=CFrame.new(0,disc[3]-.06,0)*CFrame.Angles(0,0,math.pi/2)
+  o.Color=hex(disc[4]) o.Material=Enum.Material.SmoothPlastic o.Parent=view
+ end
  local Liveries=require(game.ReplicatedStorage:WaitForChild("Liveries"))
  local livery=1
  local source,clone,parts
@@ -114,51 +118,94 @@ return function(p,gui,label,play,cam)
   return b
  end
  local profile=panel(lobby,"Driver",0,0,.22,.21)
- local nick=copy(profile,"DisplayName",p.DisplayName,.075,.08,.85,.32,30)
- local mapSlot=slot(profile,"MapSlot",.055,.485,.89,.416)
- local tag=button(mapSlot,"Map","",22)
+ local avatar=frame(profile,.05,.16,.3,.68,"2a6fd0") round(avatar,.5)
+ Instance.new("UIAspectRatioConstraint",avatar).AspectRatio=1
+ local avatarEdge=Instance.new("UIStroke",avatar) avatarEdge.Color=hex("b1e9ff") avatarEdge.Thickness=2
+ local portrait=Instance.new("ImageLabel",avatar) portrait.BackgroundTransparency=1 portrait.Size=U(1,1)
+ portrait.ZIndex=avatar.ZIndex+1 round(portrait,.5)
+ task.spawn(function()
+  local ok,image=pcall(function()
+   return game:GetService("Players"):GetUserThumbnailAsync(p.UserId,Enum.ThumbnailType.HeadShot,Enum.ThumbnailSize.Size150x150)
+  end)
+  if ok then portrait.Image=image end
+ end)
+ copy(profile,"DisplayName",p.DisplayName,.33,.2,.62,.34,28,nil,true)
+ copy(profile,"Username","@"..p.Name,.33,.56,.62,.22,17,"a9d6ff",true)
  local garage=panel(lobby,"Garage",0,0,.22,.18)
  local paint=button(slot(garage,"PaintSlot",.055,.10,.89,.49),"Customize","CUSTOMIZE",26,true)
  local sample=frame(garage,.265,.721,.08,.16,Liveries.List[1].swatch)
  round(sample,.5)
  local note=copy(garage,"Finish","Classic",.38,.68,.5,.24,21,"d4f4ff",true)
- local helpSlot=slot(lobby,"HelpSlot",0,0,.18,.08)
- local help=button(helpSlot,"Controls","CONTROLS",25)
- local news=panel(lobby,"News",0,0,.22,.27)
- copy(news,"Title","WHAT’S NEW",.08,.075,.84,.175,24,"ffda65",true)
- local divider=frame(news,.08,.302,.84,.009,"70bcff")
- divider.BackgroundTransparency=.35
- for i,t in {"Fall Arena","Volcano Arena","12 pickups"} do
-  local y=.36+(i-1)*.195
-  local pip=frame(news,.085,y+.042,.042,.06,({"4ce5ff","ff9561","ffdc60"})[i])
-  round(pip,.5)
-  copy(news,"Update"..i,t,.175,y,.76,.15,22,"f0f8ff",true)
+ local Abilities=require(game.ReplicatedStorage:WaitForChild("Abilities"))
+ -- A tile in the ability's colors with its 3D model inside.
+ local function abilityTile(parent,name,x,y,w,h,class)
+  local info=Abilities.Info[name]
+  local tile=Instance.new(class or "Frame",parent) tile.Name=name tile.BorderSizePixel=0
+  tile.AnchorPoint=Vector2.new(.5,.5) tile.Position=U(x+w/2,y+h/2) tile.Size=U(w,h)
+  tile.ZIndex=parent.ZIndex+1 tile.BackgroundColor3=hex("ffffff") round(tile,.2)
+  local edge=Instance.new("UIStroke",tile) edge.Color=hex(info.rim) edge.Thickness=2
+  edge.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+  gradient(tile,info.top,info.bottom)
+  local _,turn=Abilities.icon(tile,name,tile.ZIndex+1)
+  return tile,turn
  end
+ local items=panel(lobby,"Items",0,0,.22,.4)
+ copy(items,"Title","ITEMS",.06,.05,.5,.15,24,"ffda65",true)
+ copy(items,"Hint","TAP FOR INFO",.5,.075,.44,.1,15,"a9d6ff").TextXAlignment=Enum.TextXAlignment.Right
+ local itemButtons={}
+ for i,name in Abilities.Order do
+  local tile=abilityTile(items,name,.055+((i-1)%4)*.231,i<=4 and .245 or .61,.197,.315,"TextButton")
+  tile.Text="" itemButtons[i]=tile
+ end
+ local mapCard=panel(lobby,"MapCard",0,0,.22,.4)
+ local art=Instance.new("TextButton",mapCard) art.Name="Art" art.Text="" art.BorderSizePixel=0
+ art.AnchorPoint=Vector2.new(.5,.5) art.Position=U(.5,.27) art.Size=U(.91,.45) art.BackgroundColor3=hex("ffffff") round(art,.1)
+ art.ZIndex=2 art.ClipsDescendants=true
+ local artEdge=Instance.new("UIStroke",art) artEdge.Color=hex("b1e9ff") artEdge.Thickness=2 artEdge.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+ local artGradient=gradient(art,"38c6f0","2587cf",120)
+ local artView=Instance.new("ViewportFrame",art) artView.BackgroundTransparency=1 artView.Size=U(1,1) artView.ZIndex=3
+ artView.Ambient=Color3.fromRGB(220,224,240) artView.LightColor=Color3.fromRGB(255,248,232) artView.LightDirection=Vector3.new(-.6,-1,-.5)
+ local artLens=Instance.new("Camera",artView) artLens.FieldOfView=30 artView.CurrentCamera=artLens
+ local mapName=copy(mapCard,"MapName","",.055,.515,.89,.145,26,nil,true)
+ local modeName=copy(mapCard,"ModeName","",.055,.65,.89,.095,17,"ffda65",true)
+ local tag=button(slot(mapCard,"MapSlot",.045,.775,.91,.18),"Map","",20)
  local startSlot=slot(lobby,"StartSlot",0,0,.34,.12)
- local playSlot=slot(startSlot,"PlaySlot",0,0,.743,1)
+ local playSlot=slot(startSlot,"PlaySlot",0,0,1,1)
  mount(play,playSlot,56) play.Name="Play" play.Text="▶  PLAY" style(play,true)
- local mapArrow=button(slot(startSlot,"ArrowSlot",.79,0,.21,1),"MapSelectArrow","▲",36,true)
  local footer=slot(lobby,"Footer",0,0,.34,.08)
- local modes=button(slot(footer,"ModeSlot",0,0,.41,1),"Modes","MODES",24)
- local tips=button(slot(footer,"TipsSlot",.46,0,.54,1),"HowToPlay","HOW TO PLAY",24)
+ local modes=button(slot(footer,"ModeSlot",0,0,.27,1),"Modes","MODES",22)
+ local tips=button(slot(footer,"TipsSlot",.3,0,.38,1),"HowToPlay","HOW TO PLAY",22)
+ local help=button(slot(footer,"HelpSlot",.71,0,.29,1),"Controls","CONTROLS",22)
 
  local MapConfig=require(game.ReplicatedStorage:WaitForChild("MapConfig"))
  local arena=workspace:WaitForChild("FallArena")
  local curCfg=MapConfig.ById[arena:GetAttribute("MapId") or ""] or MapConfig.Default
+ local ART={FallArena={"38c6f0","2587cf"},VolcanoArena={"c93a18","241421"}}
+ local MODES={"Free-for-all","Team Battle","Crown Chase","Combat Race"}
+ local modeChoice=1
+ local drawn
  local function syncTag()
   local locked=arena:GetAttribute("MapLocked")
   if locked then curCfg=MapConfig.ById[arena:GetAttribute("MapId") or ""] or curCfg end
   play:SetAttribute("MapChoice",curCfg.id)
-  tag.Text=(locked and "JOIN  " or "MAP  ")..curCfg.tag..(locked and "" or "  ›")
-  tag.Selectable=not locked
+  play.Text=locked and "▶  JOIN MATCH" or "▶  PLAY"
+  mapName.Text=curCfg.name
+  modeName.Text=locked and "IN PROGRESS  •  "..(arena:GetAttribute("Mode") or "") or MODES[modeChoice]
+  tag.Text=locked and "MATCH RUNNING" or "CHANGE"
+  tag.Selectable=not locked art.Selectable=false
+  if drawn==curCfg.id then return end
+  drawn=curCfg.id
+  local colors=ART[curCfg.id] or {"7be0ff","1956b8"}
+  artGradient.Color=ColorSequence.new(hex(colors[1]),hex(colors[2]))
+  local old=artView:FindFirstChildOfClass("Model") or artView:FindFirstChildOfClass("Folder")
+  if old then old:Destroy() end
+  local folder=game.ReplicatedStorage:FindFirstChild("MapThumbs")
+  local thumb=folder and folder:FindFirstChild(curCfg.id)
+  if thumb then thumb:Clone().Parent=artView end
  end
- bind(tag,function()
-  if arena:GetAttribute("MapLocked") then fx.deny(tag) return end
-  curCfg=MapConfig.Maps[curCfg.index%#MapConfig.Maps+1]
-  syncTag()
- end)
  arena:GetAttributeChangedSignal("MapId"):Connect(syncTag)
  arena:GetAttributeChangedSignal("MapLocked"):Connect(syncTag)
+ arena:GetAttributeChangedSignal("Mode"):Connect(syncTag)
  syncTag()
 
  local zoomIn=0
@@ -187,8 +234,9 @@ return function(p,gui,label,play,cam)
  local back=button(backSlot,"Back","BACK",23) back.Visible=false
  -- Lobby pieces enter from the nearest screen edge, one after another.
  local homes,sliding={},{}
- local pieces={word1,word2,profile,helpSlot,garage,startSlot,news,footer}
- local controls={play,mapArrow,paint,modes,tips,help,tag}
+ local pieces={word1,word2,profile,mapCard,items,garage,startSlot,footer}
+ local controls={play,paint,modes,tips,help,tag,art}
+ for _,b in itemButtons do table.insert(controls,b) end
  local wave=0
  local present=false
  local function offscreen(o)
@@ -228,8 +276,8 @@ return function(p,gui,label,play,cam)
  -- Showroom camera shots. TweenService moves the rig; render() adds orbit, breathing and parallax.
  local SHOTS={
   Intro={Distance=24,Height=10,Aim=1.5,Lens=40,Spin=.32},
-  Home={Distance=13,Height=4.7,Aim=1.5,Lens=33,Spin=.32},
-  Garage={Distance=11.6,Height=3.3,Aim=1.55,Lens=32,Spin=.55},
+  Home={Distance=14.5,Height=4.7,Aim=.95,Lens=35,Spin=.32},
+  Garage={Distance=14,Height=3.4,Aim=1.1,Lens=36,Spin=.55},
   Maps={Distance=20,Height=9.5,Aim=1.5,Lens=36,Spin=.2},
   Guide={Distance=16,Height=6.4,Aim=1.5,Lens=34,Spin=.14},
   Launch={Distance=7.5,Height=2.2,Aim=1.6,Lens=46,Spin=1.4},
@@ -265,7 +313,7 @@ return function(p,gui,label,play,cam)
   end)
  end
  local function dismiss()
-  if not active or mapOpen or garageOpen or closing then return end
+  if not active or not modal.Visible or closing then return end
   lower(modal,scale,back)
  end
  bind(back,dismiss)
@@ -347,7 +395,6 @@ return function(p,gui,label,play,cam)
  local function frameKart(seconds)
   local goal=garageOpen and viewHome.garage or viewHome.lobby
   tween(view,seconds,goal,Enum.EasingStyle.Quint)
-  tween(shadow,seconds,garageOpen and viewHome.garageShadow or viewHome.lobbyShadow,Enum.EasingStyle.Quint)
  end
  local function closeGarage()
   if not garageOpen or closing then return end
@@ -468,9 +515,9 @@ return function(p,gui,label,play,cam)
 
  -- The chosen mode is sent when a driver starts a solo practice session.
  local modeCards={}
- local modeChoice=1
  local function refreshModes()
   play:SetAttribute("ModeChoice",modeChoice)
+  syncTag()
   for i,entry in modeCards do
    local chosen=i==modeChoice
    local color=hex(chosen and "ffe135" or "9ed9ff")
@@ -490,7 +537,7 @@ return function(p,gui,label,play,cam)
  end
  local function openMapModal()
   if active or departing then return end
-  if arena:GetAttribute("MapLocked") then fx.deny(mapArrow) return end
+  if arena:GetAttribute("MapLocked") then fx.deny(tag) return end
   mapOpen=true
   refreshCardSelection() refreshModes()
   raise(mapModal,mmScale,.42,closeX)
@@ -533,7 +580,46 @@ return function(p,gui,label,play,cam)
  buildCard(mapModal,.75,.645,.21,.30,"Coming Soon","More maps soon",{a="465269",b="273042",c="6c7a94",thumb="ComingSoon"},"12",false,fx.deny)
  refreshModes()
 
- bind(mapArrow,openMapModal)
+ bind(tag,openMapModal)
+ bind(art,openMapModal,false,nil,{depth=false})
+ -- Item gallery: what every pickup does, opened on the one that was tapped.
+ local itemModal=panel(lobby,"ItemModal",.5,.5,.78,.8,10)
+ itemModal.AnchorPoint=Vector2.new(.5,.5) itemModal.Visible=false round(itemModal,.045)
+ local itemScale=Instance.new("UIScale",itemModal)
+ copy(itemModal,"Title","ITEMS",.1,.03,.8,.085,34,"ffda65")
+ local itemCloseSlot=slot(itemModal,"CloseSlot",.916,.024,.061,.076) itemCloseSlot.ZIndex=16
+ local itemClose=button(itemCloseSlot,"CloseItems","X",24) itemClose.Visible=false
+ local cells,itemOpen,focused={},false,nil
+ for i,name in Abilities.Order do
+  local cell=frame(itemModal,0,0,.2,.4,"0b2f66") cell.Name=name cell.ZIndex=11 round(cell,.09)
+  local edge=Instance.new("UIStroke",cell) edge.Color=hex("3f7fce") edge.Thickness=2
+  local tile,turn=abilityTile(cell,name,.06,.06,.88,.5)
+  round(tile,.14)
+  copy(cell,"Name",string.upper(name),.06,.58,.88,.14,24)
+  local text=copy(cell,"Description",Abilities.Info[name].text,.06,.725,.88,.23,16,"c9e4ff")
+  text.Font=Enum.Font.GothamMedium text.TextWrapped=true
+  cells[i]={cell=cell,tile=tile,turn=turn,edge=edge,name=name}
+ end
+ local function openItems(i)
+  if active or departing then return end
+  itemOpen=true focused=i
+  for k,c in cells do
+   local chosen=k==i
+   c.edge.Color=hex(chosen and "ffe135" or "3f7fce") c.edge.Thickness=chosen and 4 or 2
+  end
+  raise(itemModal,itemScale,.42,itemClose)
+  shot("Guide")
+ end
+ local function closeItems()
+  if not itemOpen or closing then return end
+  itemOpen=false
+  lower(itemModal,itemScale,itemClose)
+ end
+ bind(itemClose,closeItems)
+ for i,b in itemButtons do bind(b,function() openItems(i) end,false,nil,{depth=false}) end
+ input.InputBegan:Connect(function(i)
+  if itemOpen and (i.KeyCode==Enum.KeyCode.Escape or i.KeyCode==Enum.KeyCode.Backspace or i.KeyCode==Enum.KeyCode.ButtonB) then closeItems() end
+ end)
  bind(closeX,closeMapModal)
  input.InputBegan:Connect(function(i)
   if mapOpen and (i.KeyCode==Enum.KeyCode.Escape or i.KeyCode==Enum.KeyCode.Backspace or i.KeyCode==Enum.KeyCode.ButtonB) then
@@ -564,31 +650,28 @@ return function(p,gui,label,play,cam)
   veil.Position=UDim2.fromOffset(0,-top)
   veil.Size=UDim2.new(1,0,1,top)
   if narrow then
-   place(profile,.04,.018,.425,.137)
-   place(helpSlot,.54,.05,.415,.075)
-   place(word1,.5,.223,.47,.096)
-   place(word2,.5,.301,.53,.107)
-   frames(view,"lobby",.08,.345,.84,.267)
-   frames(shadow,"lobbyShadow",.285,.574,.43,.024)
+   place(profile,.04,.018,.445,.1)
+   place(garage,.515,.018,.445,.1)
+   place(word1,.5,.18,.47,.09)
+   place(word2,.5,.253,.53,.1)
+   frames(view,"lobby",.08,.305,.84,.27)
    frames(view,"garage",.02,.2,.96,.42)
-   frames(shadow,"garageShadow",.22,.585,.56,.028)
    place(garageBar,.03,.72,.94,.15)
-   place(startSlot,.115,.618,.77,.087)
-   place(footer,.115,.735,.77,.061)
-   place(garage,.04,.835,.425,.14)
-   place(news,.535,.835,.425,.14)
+   place(startSlot,.115,.59,.77,.083)
+   place(footer,.06,.695,.88,.055)
+   place(mapCard,.04,.775,.445,.205)
+   place(items,.515,.775,.445,.205)
   else
    local side=short and .244 or .211
-   place(profile,.03,.047,side,.195)
-   place(garage,.03,.36,side,.186)
-   place(news,.03,.656,side,.288)
-   place(helpSlot,1-side-.03,.047,side,.087)
+   local right=1-side-.03
+   place(profile,.03,.047,side,.17)
+   place(items,.03,.262,side,.436)
+   place(mapCard,right,.047,side,.42)
+   place(garage,right,.512,side,.186)
    place(word1,.5,.075,.26,.125)
    place(word2,.5,.183,.32,.15)
-   frames(view,"lobby",.27,.255,.46,.425)
-   frames(shadow,"lobbyShadow",.397,.635,.206,.038)
+   frames(view,"lobby",.27,.25,.46,.43)
    frames(view,"garage",.17,.05,.66,.66)
-   frames(shadow,"garageShadow",.35,.65,.3,.045)
    place(garageBar,short and .12 or .19,.74,short and .76 or .62,.215)
    local w=short and .375 or .326
    place(startSlot,.5-w/2,.69,w,.122)
@@ -599,6 +682,15 @@ return function(p,gui,label,play,cam)
   place(modal,.5,.49,mw,mh)
   local aw=math.min(.936,math.max(short and .905 or .7,1.51/aspect),1220/math.max(1,size.X))
   place(mapModal,.5,.49,aw,math.min(.915,aw*aspect*.94,820/height))
+  -- Two columns of item cards on tall screens, four across otherwise.
+  place(itemModal,.5,.49,aw,narrow and .86 or math.min(.915,aw*aspect*.8,700/height))
+  place(itemCloseSlot,narrow and .87 or short and .898 or .916,.02,narrow and .09 or short and .082 or .061,narrow and .055 or .085)
+  local columns=narrow and 2 or 4
+  local lines=8/columns
+  for i,c in cells do
+   local cw,ch=.95/columns,.85/lines
+   place(c.cell,.025+((i-1)%columns)*cw+cw*.03,.13+math.floor((i-1)/columns)*ch,cw*.94,ch*.94)
+  end
   if short and not narrow then
    place(closeSlot,.898,.015,.082,.087)
    place(startSlot,.305,.682,.39,.133)
@@ -606,7 +698,8 @@ return function(p,gui,label,play,cam)
   else
    place(closeSlot,.916,.024,.061,.076)
   end
-  local sized={play,mapArrow,paint,tag,help,modes,tips,back,closeX,done}
+  local sized={play,paint,tag,help,modes,tips,back,closeX,done,itemClose,art}
+  for _,b in itemButtons do table.insert(sized,b) end
   for _,b in paintButtons do table.insert(sized,b) end
   for _,b in sized do
    local min=b:FindFirstChildOfClass("UISizeConstraint")
@@ -647,6 +740,9 @@ return function(p,gui,label,play,cam)
   lens.FieldOfView=rig.Lens.Value-zoomIn*4
   zoomIn*=math.exp(-3*dt)
   lens.CFrame=CFrame.lookAt(Vector3.new(math.sin(a)*d,rig.Height.Value+.16*breathe*math.sin(time*.95)+py*1.7,-math.cos(a)*d),Vector3.new(-px*.35,rig.Aim.Value,0))*CFrame.Angles(0,0,math.rad(.5)*breathe*math.sin(time*.55))
+  local around=time*.3+.6
+  artLens.CFrame=CFrame.lookAt(Vector3.new(math.sin(around)*30,17,math.cos(around)*30),Vector3.new(0,1.4,0))
+  if itemOpen and focused then cells[focused].turn(time*1.6) end
   if mapOpen then
    for _,tc in ipairs(thumbCams) do
     local ang=tc.base+time*0.42

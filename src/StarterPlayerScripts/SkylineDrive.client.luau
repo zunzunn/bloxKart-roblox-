@@ -35,7 +35,7 @@ for _,child in p.PlayerGui:GetChildren() do hideDefaultTouch(child) end
 local function label(t,x,y,w,h,color,button)
  local a=Instance.new(button and "TextButton" or "TextLabel")
  a.AnchorPoint=Vector2.new(.5,.5) a.Position=UDim2.fromScale(x,y) a.Size=UDim2.fromScale(w,h)
- a.BackgroundColor3=Color3.fromHex(color) a.TextColor3=Color3.new(1,1,1) a.Text=t a.Font=Enum.Font.GothamBlack a.TextScaled=true
+ a.BackgroundColor3=Color3.fromHex(color) a.TextColor3=Color3.new(1,1,1) a.Text=t a.Font=Enum.Font.FredokaOne a.TextScaled=true
  Instance.new("UICorner",a).CornerRadius=UDim.new(.22,0)
  local stroke=Instance.new("UIStroke",a) stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border stroke.Color=Color3.fromHex("bcfaff") stroke.Thickness=2
  Instance.new("UITextSizeConstraint",a).MaxTextSize=52
@@ -140,180 +140,72 @@ local function key(a,b)
 end
 local timer,angle=0,.62
 local skins={}
-local templates=rs:WaitForChild("Ordnance")
+local Abilities=require(rs:WaitForChild("Abilities"))
 local kick,flash,zoom=0,0,68
 local bursts={}
 local queued=false
-local ABILITY_THEMES={
- Rocket={top="ffd43b",bot="e86300",rim="fff09e",badge="f57c00",stroke="8c3800"},
- Mine  ={top="ff6e3a",bot="b71c1c",rim="ffb499",badge="d9381e",stroke="6e1008"},
- Homing={top="2ce6d9",bot="00796b",rim="a6fff8",badge="009688",stroke="004a42"},
- Shield={top="4ab0ff",bot="1256b8",rim="b3e2ff",badge="1976d2",stroke="082f6e"},
- Nitro ={top="d454ff",bot="6a1b9a",rim="f1baff",badge="9c27b0",stroke="420d66"},
- Cannon={top="ffd859",bot="c46a00",rim="fff0b5",badge="e08600",stroke="704000"},
- Lob   ={top="6bf04d",bot="246e24",rim="c0ffb2",badge="389e2e",stroke="124510"},
- Pulse ={top="ae5eff",bot="3d1682",rim="e0c2ff",badge="7c3aed",stroke="280b5c"},
- Empty ={top="3b82d6",bot="16488f",rim="9cd4ff",badge="156dcc",stroke="082b5e"},
-}
-weapon.Position=UDim2.fromScale(.905,.795)
-weapon.BackgroundTransparency=1
-weapon.ClipsDescendants=false
-weapon.UICorner.CornerRadius=UDim.new(0,18)
-weapon.UIStroke.Thickness=4 weapon.UIStroke.Color=Color3.fromHex("fff09e")
+-- Item card: a themed tile holding the ability's 3D model, its name and the key that fires it.
+local EMPTY={top="4f7fc4",bottom="1c3c78",rim="9cc8ff"}
+weapon.Position=UDim2.fromScale(.905,.795) weapon.BackgroundTransparency=1 weapon.Text=""
+weapon.UICorner.CornerRadius=UDim.new(.16,0)
+weapon.UIStroke.Thickness=4
 Instance.new("UIAspectRatioConstraint",weapon).AspectRatio=1
-
-local cardBG=Instance.new("Frame",weapon)
-cardBG.Name="CardBG" cardBG.Size=UDim2.fromScale(1,1) cardBG.BorderSizePixel=0
-cardBG.BackgroundColor3=Color3.fromHex("ffffff") cardBG.ClipsDescendants=true cardBG.ZIndex=weapon.ZIndex
-Instance.new("UICorner",cardBG).CornerRadius=UDim.new(0,18)
-local cardGrad=Instance.new("UIGradient",cardBG) cardGrad.Rotation=90
--- Glossy inner bevel ring
-local innerRim=Instance.new("Frame",cardBG)
-innerRim.Name="InnerRim" innerRim.BackgroundTransparency=1
-innerRim.Position=UDim2.fromScale(.06,.06) innerRim.Size=UDim2.fromScale(.88,.88) innerRim.ZIndex=cardBG.ZIndex+1
-Instance.new("UICorner",innerRim).CornerRadius=UDim.new(0,13)
-local irStroke=Instance.new("UIStroke",innerRim) irStroke.Color=Color3.fromHex("ffffff") irStroke.Transparency=.55 irStroke.Thickness=2.5
--- Upper glass highlight dome
-local topGlass=Instance.new("Frame",cardBG) topGlass.BorderSizePixel=0
-topGlass.Position=UDim2.fromScale(.06,.05) topGlass.Size=UDim2.fromScale(.88,.38)
-topGlass.BackgroundColor3=Color3.fromHex("ffffff") topGlass.BackgroundTransparency=.89 topGlass.ZIndex=cardBG.ZIndex+1
-Instance.new("UICorner",topGlass).CornerRadius=UDim.new(0,12)
-
--- Sparkle star corners
-for _,sp in {{.14,.14},{.84,.18}} do
- local dot=Instance.new("TextLabel",cardBG) dot.BackgroundTransparency=1 dot.Text="✦"
- dot.Position=UDim2.fromScale(sp[1],sp[2]) dot.AnchorPoint=Vector2.new(.5,.5)
- dot.Size=UDim2.fromScale(.18,.18) dot.TextScaled=true dot.Font=Enum.Font.FredokaOne
- dot.TextColor3=Color3.fromHex("ffffff") dot.TextTransparency=.15 dot.ZIndex=cardBG.ZIndex+2
+local function layer(name,class,position,size,z)
+ local o=Instance.new(class,weapon) o.Name=name o.BorderSizePixel=0 o.AnchorPoint=Vector2.new(.5,.5)
+ o.Position=position o.Size=size o.ZIndex=weapon.ZIndex+z return o
 end
-
-local function illustrate(w)
- local C=Color3.fromHex
- local canvas=Instance.new("Frame",weapon)
- canvas.Name="Illustration" canvas.BackgroundTransparency=1 canvas.Size=UDim2.fromScale(.88,.88)
- canvas.Position=UDim2.fromScale(.06,.015) canvas.ZIndex=weapon.ZIndex+3
- local function shape(x,y,a,b,c,r,edge,round)
-  local f=Instance.new("Frame",canvas)
-  f.BorderSizePixel=0 f.AnchorPoint=Vector2.new(.5,.5) f.Position=UDim2.fromScale(x,y)
-  f.Size=UDim2.fromScale(a,b) f.Rotation=r or 0 f.ZIndex=canvas.ZIndex
-  f.BackgroundColor3=C(c)
-  Instance.new("UICorner",f).CornerRadius=UDim.new(round or .5,0)
-  if edge then
-   local st=Instance.new("UIStroke",f) st.Color=C(edge) st.Thickness=1.6
-   local g=Instance.new("UIGradient",f) g.Rotation=80
-   g.Color=ColorSequence.new(Color3.new(1,1,1),Color3.fromRGB(162,155,182))
-  end
-  return f
- end
- local ink="282039"
- local function ring(x,y,s,c,t)
-  local f=shape(x,y,s,s,c) f.BackgroundTransparency=1
-  local st=Instance.new("UIStroke",f) st.Color=C(c) st.Thickness=t
- end
- local function line(x,y,u,v,c,t)
-  shape((x+u)/2,(y+v)/2,math.sqrt((x-u)^2+(y-v)^2)+t*.5,t,c,math.deg(math.atan2(v-y,u-x)))
- end
- local function spark(x,y)
-  shape(x,y,.21,.05,"FF7A15",45) shape(x,y,.21,.05,"FF7A15",-45)
-  shape(x,y,.18,.045,"FFF390") shape(x,y,.18,.045,"FFF390",90)
- end
- if w=="Rocket" or w=="Homing" or w=="Nitro" then
-  local nit=w=="Nitro"
-  shape(.23,.79,.41,.17,"FF7817",-45,"C14A19")
-  shape(.25,.77,.32,.095,"FFF890",-45)
-  shape(.36,.65,.57,.16,nit and "EE424F" or "FFB529",-45,ink,.22)
-  shape(.36,.65,.54,.135,nit and "EE424F" or "FFB529",45,ink,.24)
-  shape(.34,.67,.13,.28,"8989A2",-45,ink,.2)
-  if nit then
-   shape(.78,.24,.22,.09,"8795B4",-45,ink)
-   shape(.86,.16,.21,.08,"2885DC",45,ink,.2)
-  end
-  shape(.55,.46,.69,.32,nit and "32BCFF" or w=="Homing" and "F9F9FF" or "FF5241",-45,ink)
-  shape(.65,.285,.17,.038,"FFECE0",-45)
-  if nit then
-   shape(.53,.48,.44,.14,"FF6827",-45,ink,.12)
-   local l=Instance.new("TextLabel",canvas) l.Size=UDim2.fromScale(.4,.13) l.AnchorPoint=Vector2.new(.5,.5) l.Position=UDim2.fromScale(.53,.48) l.Rotation=-45 l.BackgroundTransparency=1 l.Text="NITRO" l.Font=Enum.Font.FredokaOne l.TextScaled=true l.TextColor3=C("FFFFFF") l.ZIndex=canvas.ZIndex
-  else
-   shape(.665,.345,.30,.047,"FFCA48",45)
-   shape(.49,.52,.20,.20,"C7DEFF",0,ink)
-   shape(.49,.52,.14,.14,"429BDC",0,"243047") shape(.47,.495,.048,.038,"FFFFFF")
-  end
-  if w=="Homing" then
-   ring(.5,.5,.58,"176337",5) ring(.5,.5,.58,"82FF68",2.5)
-   for i=0,3 do local a=i*math.pi/2 line(.5+.21*math.cos(a),.5+.21*math.sin(a),.5+.4*math.cos(a),.5+.4*math.sin(a),"83FF62",.045) end
-  end
- elseif w=="Mine" then
-  for i=0,7 do shape(.5,.55,.84,.07,"B9C0D5",i*45,ink) end
-  shape(.5,.55,.67,.6,"616173",0,ink)
-  shape(.5,.49,.66,.17,"FFCB29",0,ink)
-  for i=-1,1 do shape(.5+i*.18,.49,.085,.19,"292736",30,nil,.04) end
-  shape(.5,.63,.74,.092,"8991A2",0,ink)
-  shape(.5,.30,.34,.105,"A3A4B7",0,ink)
-  shape(.5,.23,.19,.15,"FF2738",0,ink,.34) shape(.47,.2,.066,.035,"FFFFFF")
-  for i=-1,1 do shape(.5+.14*i,.095+math.abs(i)*.035,.03,.08,"FFEB9A",-i*40) end
- elseif w=="Shield" then
-  shape(.5,.5,.79,.73,"48DFFA",0,"AFFBFF").BackgroundTransparency=.25
-  ring(.5,.5,.65,"A1F7FF",1.5)
-  shape(.5,.51,.4,.4,"D4FBFF",45,"1256AA",.2)
-  shape(.5,.47,.33,.32,"349EFF",45,"1963C2",.2)
-  shape(.44,.4,.14,.046,"C6FFFF",-35)
- elseif w=="Cannon" then
-  shape(.39,.74,.49,.18,"C87837",10,ink,.12)
-  shape(.44,.51,.62,.34,"6D7285",-26,ink)
-  shape(.34,.56,.085,.36,"FFC54D",-26,ink,.15)
-  shape(.665,.4,.14,.39,"BFC7DB",-26,ink)
-  shape(.36,.71,.29,.29,"CA8548",0,ink) shape(.36,.71,.13,.13,"8495B2",0,ink)
-  spark(.74,.37) shape(.835,.24,.23,.23,"464863",0,ink) shape(.8,.2,.06,.04,"FFFFFF")
- elseif w=="Lob" then
-  for i=0,7 do local x=i/8 shape(.1+.8*x,.48-.28*math.sin(x*math.pi),.063,.03,"E2FFAC",-45+90*x) end
-  line(.48,.5,.57,.32,"804226",.065) line(.57,.32,.73,.31,"AA6232",.065)
-  shape(.49,.45,.22,.16,"777B90",27,ink,.18)
-  shape(.39,.65,.52,.51,"46465C",0,ink) shape(.31,.56,.15,.076,"B2B1BE",-32) spark(.74,.31)
- elseif w=="Pulse" then
-  for _,s in {.82,.62,.42} do ring(.5,.5,s,"F591FF",2) end
-  for i=0,5 do
-   local a=i*math.pi/3
-   local function pt(r,h) return .5+r*math.cos(a)-h*math.sin(a),.5+r*math.sin(a)+h*math.cos(a) end
-   local x,y=pt(.13,0)
-   for _,v in {{.28,.06},{.32,-.04},{.48,0}} do local u,b=pt(v[1],v[2]) line(x,y,u,b,"93F9FF",.044) x,y=u,b end
-  end
-  shape(.5,.5,.32,.32,"483378",0,ink) shape(.5,.5,.21,.21,"3AFFFD",0,"B2FCFF") shape(.5,.5,.11,.11,"FFFFFF")
- end
- return canvas
+local centre=UDim2.fromScale(.5,.5)
+local face=layer("Face","Frame",centre,UDim2.fromScale(1,1),0) face.BackgroundColor3=Color3.new(1,1,1)
+Instance.new("UICorner",face).CornerRadius=UDim.new(.16,0)
+local faceGradient=Instance.new("UIGradient",face) faceGradient.Rotation=90
+local halo=layer("Halo","Frame",UDim2.fromScale(.5,.45),UDim2.fromScale(.78,.78),1)
+halo.BackgroundColor3=Color3.new(1,1,1) halo.BackgroundTransparency=.82
+Instance.new("UICorner",halo).CornerRadius=UDim.new(1,0)
+local question=layer("Question","TextLabel",UDim2.fromScale(.5,.43),UDim2.fromScale(.6,.6),2)
+question.BackgroundTransparency=1 question.Text="?" question.Font=Enum.Font.FredokaOne question.TextScaled=true
+question.TextColor3=Color3.new(1,1,1) question.TextTransparency=.35
+local iconHolder=layer("IconHolder","Frame",UDim2.fromScale(.5,.44),UDim2.fromScale(1.02,1.02),2) iconHolder.BackgroundTransparency=1
+local iconScale=Instance.new("UIScale",iconHolder)
+local icons={}
+for _,w in Abilities.Order do
+ local frame,turn=Abilities.icon(iconHolder,w,weapon.ZIndex+3)
+ frame.Visible=false icons[w]={frame=frame,turn=turn}
 end
-
-
-local caption=label("",.905,.885,.118,.038,"156dcc") caption.Visible=false
-caption.Parent=weapon caption.AnchorPoint=Vector2.new(.5,.5)
-caption.Position=UDim2.fromScale(.5,.98) caption.Size=UDim2.fromScale(.87,.285)
-pad(caption,.06,.1) caption.ZIndex=weapon.ZIndex+4 caption.Font=Enum.Font.FredokaOne
-caption.UICorner.CornerRadius=UDim.new(0,10)
-caption.UIStroke.Thickness=3 caption.UIStroke.Color=Color3.fromHex("ffffff")
-caption.TextColor3=Color3.fromHex("ffffff") caption.TextStrokeTransparency=.15
-
-local function applyCardTheme(wName)
- local th=ABILITY_THEMES[wName] or ABILITY_THEMES.Empty
- cardGrad.Color=ColorSequence.new({
-  ColorSequenceKeypoint.new(0,Color3.fromHex(th.top)),
-  ColorSequenceKeypoint.new(.55,Color3.fromHex(th.top):Lerp(Color3.fromHex(th.bot),.42)),
-  ColorSequenceKeypoint.new(1,Color3.fromHex(th.bot)),
- })
- weapon.UIStroke.Color=Color3.fromHex(th.rim)
- caption.BackgroundColor3=Color3.fromHex(th.badge)
- caption.UIStroke.Color=Color3.fromHex(th.rim)
- caption.TextStrokeColor3=Color3.fromHex(th.stroke)
+local caption=layer("Caption","TextLabel",UDim2.fromScale(.5,.97),UDim2.fromScale(.9,.25),5)
+caption.Font=Enum.Font.FredokaOne caption.TextScaled=true caption.TextColor3=Color3.new(1,1,1)
+Instance.new("UITextSizeConstraint",caption).MaxTextSize=26
+Instance.new("UICorner",caption).CornerRadius=UDim.new(.5,0)
+local captionEdge=Instance.new("UIStroke",caption) captionEdge.ApplyStrokeMode=Enum.ApplyStrokeMode.Border captionEdge.Thickness=3
+pad(caption,.08,.13)
+local keyHint=layer("Key","TextLabel",UDim2.fromScale(.5,.02),UDim2.fromScale(.5,.17),5)
+keyHint.BackgroundColor3=Color3.new(1,1,1) keyHint.TextColor3=Color3.fromHex("1b2140")
+keyHint.Font=Enum.Font.FredokaOne keyHint.TextScaled=true
+Instance.new("UITextSizeConstraint",keyHint).MaxTextSize=17
+Instance.new("UICorner",keyHint).CornerRadius=UDim.new(.35,0) pad(keyHint,.08,.12)
+local function updateKeyHint()
+ local kind=u:GetLastInputType()
+ local pad1=kind==Enum.UserInputType.Gamepad1
+ keyHint.Text=pad1 and "X" or "SPACE"
+ keyHint.Visible=(p:GetAttribute("Weapon") or "")~="" and kind~=Enum.UserInputType.Touch
 end
-applyCardTheme(nil)
-
-local preview
+u.LastInputTypeChanged:Connect(updateKeyHint)
+local equipped,spin=nil,0
 local function equip()
- if preview then preview:Destroy() preview=nil end
  local w=p:GetAttribute("Weapon")
- applyCardTheme(w and w~="" and w or nil)
- local source=w and templates:FindFirstChild(w)
- if not source then return end
- preview=illustrate(w)
- flash=.32
+ local theme=w and Abilities.Info[w]
+ if equipped then icons[equipped].frame.Visible=false end
+ equipped=theme and w or nil
+ question.Visible=not equipped
+ theme=theme or EMPTY
+ faceGradient.Color=ColorSequence.new(Color3.fromHex(theme.top),Color3.fromHex(theme.bottom))
+ weapon.UIStroke.Color=Color3.fromHex(theme.rim)
+ caption.BackgroundColor3=Color3.fromHex(theme.bottom) captionEdge.Color=Color3.fromHex(theme.rim)
+ caption.Text=equipped and string.upper(equipped) or "GET A BOX"
+ updateKeyHint()
+ if not equipped then return end
+ icons[equipped].frame.Visible=true
+ flash=.32 spin=1 iconScale.Scale=.35
+ fx.tween(iconScale,.38,{Scale=1},Enum.EasingStyle.Back)
 end
 p:GetAttributeChangedSignal("Weapon"):Connect(equip) equip()
 u.InputBegan:Connect(function(i,g)
@@ -338,34 +230,37 @@ event.OnClientEvent:Connect(function(kind,value,radius)
  elseif kind=="Elim" then impact.eliminated(value) burst(value.position,"ffd34d",34,34)
  end
 end)
-local function illuminate(model)
- model.PrimaryPart=model.Root
- local missile=model.Name=="Rocket"
- local bulb=Instance.new("PointLight",missile and model.Jet or model.Beacon)
- bulb.Range=missile and 13 or 7 bulb.Brightness=2.5
- bulb.Color=missile and Color3.fromRGB(255,155,35) or Color3.fromRGB(255,38,42)
- if not missile then return end
- model:ScaleTo(1.32)
+-- Glow and trail for a shot in flight, tinted to match the ability that fired it.
+local TRAILS={Rocket={"ffb52e","ff3a0a"},Homing={"8dff5a","0a9a7c"},CannonBall={"ffd166","e07a1a"},Lob={"b6ff5c","2fa31a"},PulseBolt={"c77dff","6a1be0"}}
+local function dress(model)
+ local glow=Instance.new("PointLight",model:FindFirstChild("Jet") or model:FindFirstChild("Beacon") or model.Root)
+ glow.Brightness=2.5
+ local colors=TRAILS[model.Name]
+ if not colors then glow.Range=7 glow.Color=Color3.fromHex("ff262a") return end
+ glow.Range=13 glow.Color=Color3.fromHex(colors[2])
+ local missile=model.Name=="Rocket" or model.Name=="Homing"
+ if missile then model:ScaleTo(1.32) end
  local trail=Instance.new("Trail")
+ local width=missile and .775 or model.Name=="PulseBolt" and .5 or 1.1
  for j=0,1 do
   local a=Instance.new("Attachment",model.Root)
-  a.Position=Vector3.new(0,j*1.55-.775,2.6)
+  a.Position=Vector3.new(0,(j*2-1)*width,missile and 2.6 or 0)
   trail["Attachment"..j]=a
  end
- trail.FaceCamera=true trail.Lifetime=.22 trail.LightEmission=1
- trail.Color=ColorSequence.new(Color3.fromRGB(255,250,138),Color3.fromRGB(255,57,12))
- trail.Transparency=NumberSequence.new(0,1) trail.WidthScale=NumberSequence.new(1,0)
+ trail.FaceCamera=true trail.Lifetime=.36 trail.LightEmission=.25 trail.LightInfluence=0
+ trail.Color=ColorSequence.new(Color3.fromHex(colors[1]),Color3.fromHex(colors[2]))
+ trail.Transparency=NumberSequence.new(.05,1) trail.WidthScale=NumberSequence.new(1,0)
  trail.Parent=model.Root
+ if not missile then return end
  local rim=Instance.new("Highlight",model)
  rim.Adornee=model rim.DepthMode=Enum.HighlightDepthMode.Occluded
- rim.FillTransparency=.86 rim.FillColor=Color3.fromRGB(255,130,30)
- rim.OutlineColor=Color3.fromRGB(255,245,165)
+ rim.FillTransparency=1 rim.OutlineColor=Color3.fromHex(colors[1])
 end
 local function skin(b)
- if not b:IsA("BasePart") or not templates:FindFirstChild(b.Name) then return end
- local model=templates[b.Name]:Clone()
- if b.Name=="Mine" or b.Name=="Rocket" then illuminate(model) end
- if b:GetAttribute("Guided") then model.Hull.Color=Color3.fromHex("5defff") model.Tip.Color=Color3.fromHex("065cff") end
+ if not b:IsA("BasePart") then return end
+ local model=Abilities.createShot(b.Name,b:GetAttribute("Guided"))
+ if not model then return end
+ dress(model)
  b.LocalTransparencyModifier=1
  model:PivotTo(b.CFrame) model.Parent=workspace
  skins[b]=model
@@ -565,9 +460,9 @@ local function updateShield(kart)
  local previous = bubbles[kart]
  if previous and previous.Parent and previous.ShieldJoint.Part0 == body then return end
  removeBubble(kart)
- local bubble = decor(V(9,9,9),"40edff",Enum.PartType.Ball)
+ local bubble = decor(V(9,9,9),"c9f5ff",Enum.PartType.Ball)
  bubble.Name = "Bubble"
- bubble.Transparency = .72
+ bubble.Transparency = -.6 -- below zero strengthens the ForceField rim
  bubble.Material = Enum.Material.ForceField
  bubble.Anchored = false
  bubble.Massless = true
@@ -578,6 +473,10 @@ local function updateShield(kart)
  joint.Part0, joint.Part1 = body, bubble
  joint.Parent = bubble
  bubbles[kart] = bubble
+ local glow = Instance.new("PointLight", bubble)
+ glow.Color = Color3.fromHex("40cfff") glow.Range = 14 glow.Brightness = 1.6
+ bubble.Size = Vector3.one * 3
+ fx.tween(bubble, .35, {Size = V(9.6,9.6,9.6)}, Enum.EasingStyle.Back)
  bubble.Parent = workspace
 end
 local function renderKarts(dt)
@@ -609,7 +508,8 @@ game:GetService("RunService").RenderStepped:Connect(function(dt)
   else bursts[part]=t local d=part:GetAttribute("Radius") part.Size=d and Vector3.new(.6,d*t*2,d*t*2) or Vector3.one*(2+7*t) part.Transparency=d and .45+.55*t or t end
  end
  for b,model in skins do
-  if b.Name~="Mine" then model:PivotTo(b.CFrame*CFrame.Angles(0,0,elapsed*8))
+  if b.Name=="Lob" or b.Name=="Cannon" then model:PivotTo(b.CFrame*CFrame.Angles(-elapsed*9,0,0))
+  elseif b.Name~="Mine" then model:PivotTo(b.CFrame*CFrame.Angles(0,0,elapsed*8))
   else model:PivotTo(b.CFrame) model.Beacon.Color=Color3.fromRGB(255,65+math.sin(elapsed*12)*60,40) end
  end
  for pad,model in boxes do
@@ -639,11 +539,9 @@ game:GetService("RunService").RenderStepped:Connect(function(dt)
  end
  mix(m,dt)
  panel(m,dt)
- local w=p:GetAttribute("Weapon")
  fx.present(weapon,not p:GetAttribute("Down"))
- caption.Visible=true
- caption.Text=w and w~="" and string.upper(w) or "GET A BOX"
- weapon.Text=w and w~="" and "" or "?"
+ spin*=math.exp(-6*dt)
+ if equipped then icons[equipped].turn(spin*math.pi*2+(game:GetService("GuiService").ReducedMotionEnabled and 0 or .22*math.sin(elapsed*1.9))) end
  timer+=dt
  if timer>=.033 then
  timer=timer%.033

@@ -3,7 +3,7 @@ local Players=game:GetService("Players")
 local GuiService=game:GetService("GuiService")
 local hex=Color3.fromHex
 local FEED_ROWS,FEED_LIFE=5,5
-local WEAPON_COLORS={Rocket="ffb04d",Mine="ff7a5c",Homing="4de6d8",Cannon="ffd166",Lob="8bf06f",Pulse="c79bff"}
+local Abilities=require(game:GetService("ReplicatedStorage"):WaitForChild("Abilities"))
 return function(gui,p,arena,fx)
  local cam=workspace.CurrentCamera
  local layer=Instance.new("ScreenGui") layer.Name="ImpactFX" layer.ResetOnSpawn=false layer.IgnoreGuiInset=true
@@ -105,7 +105,7 @@ return function(gui,p,arena,fx)
   row.TextColor3=Color3.new(1,1,1)
   row.Text=string.format('<font color="#%s">%s</font>  <font color="#%s">%s</font>  <font color="#%s">%s</font>',
    nameColor(data.killer,data.killerSide),escape(data.killerName),
-   WEAPON_COLORS[data.weapon] or "ffffff",string.upper(data.weapon),
+   Abilities.Info[data.weapon] and Abilities.Info[data.weapon].color or "ffffff",string.upper(data.weapon),
    nameColor(data.victim,data.victimSide),escape(data.victimName))
   Instance.new("UICorner",row).CornerRadius=UDim.new(0,9)
   local inset=Instance.new("UIPadding",row) inset.PaddingLeft=UDim.new(0,11) inset.PaddingRight=UDim.new(0,11)
