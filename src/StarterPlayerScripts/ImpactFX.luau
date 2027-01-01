@@ -61,7 +61,7 @@ return function(gui,p,arena,fx)
   return (text:gsub("&","&amp;"):gsub("<","&lt;"):gsub(">","&gt;"):gsub('"',"&quot;"):gsub("'","&apos;"))
  end
  local banner=Instance.new("TextLabel",layer) banner.Name="KnockoutBanner" banner.BackgroundTransparency=1
- banner.AnchorPoint=Vector2.new(.5,.5) banner.Position=UDim2.fromScale(.5,.3) banner.Size=UDim2.fromScale(.6,.07)
+ banner.AnchorPoint=Vector2.new(.5,.5) banner.Position=UDim2.fromScale(.5,.42) banner.Size=UDim2.fromScale(.6,.07)
  banner.Font=Enum.Font.FredokaOne banner.TextScaled=true banner.RichText=true banner.Visible=false
  banner.TextColor3=Color3.new(1,1,1)
  Instance.new("UITextSizeConstraint",banner).MaxTextSize=34

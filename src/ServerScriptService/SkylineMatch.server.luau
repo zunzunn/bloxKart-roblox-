@@ -127,8 +127,6 @@ local function spawnKart(r)
 	r.released = nil
 	r.sliding = false
 	r.boost = 0
-	r.mini = 0
-	r.charge = 0
 	r.model:SetAttribute("Drift", 0)
 	r.velocity = Vector3.zero
 	r.air = false

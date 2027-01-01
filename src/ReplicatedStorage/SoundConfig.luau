@@ -55,8 +55,6 @@ return {
   Jump={clips={{"6586979979",.168},{"106984966606682",.108}},rate=1.21,pitch=.06,spread=.1,gap=.12},
   Land={clips={{"140520742498646",.132},{"138226184376147",.132}},rate=.85,pitch=.08,spread=.12,gap=.12},
   Fall={clips={{"119640843764660",.204}},rate=.97,pitch=.05,spread=.08,gap=.12},
-  DriftCharge={clips={{BUILTIN.."flashbulb.wav",.34}},rate=1.2,pitch=.06,spread=.08},
-  MiniTurbo={clips={{"8388940512",.5}},rate=1.28,pitch=.07,spread=.1,layers={{"Open"}}},
   Slide={looped=true,clips={{"103723782639124",.948},{"116688724116942",.492}}},
   Engine={looped=true,clips={{"80317022777602",1}}},
  },

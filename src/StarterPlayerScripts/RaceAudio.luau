@@ -25,7 +25,7 @@ return function(p,arena,event)
  arena:GetAttributeChangedSignal("Voting"):Connect(function()
   if playing() and arena:GetAttribute("Voting") then Audio.play("Reward") end
  end)
- local last,speed,weapon,down,stage,serial=nil,0,nil,false,0,nil
+ local last,speed,weapon,down,serial=nil,0,nil,false,nil
  local slideGain,boostGain=0,0
  return function(m,dt)
   local pos=m and m:GetPivot().Position
@@ -36,19 +36,14 @@ return function(p,arena,event)
   local measured=pos and last and math.min(TOP_SPEED,(pos-last).Magnitude/math.max(dt,.001)) or 0
   last=pos speed+=(measured-speed)*(1-math.exp(-6*dt))
   local now=m and not dead and m:GetAttribute("Drift") or 0
-  local boosting=now>=4
+  local boosting=now==4
   boostGain+=((boosting and 1 or 0)-boostGain)*(1-math.exp(-9*dt))
   if pos and not dead then
    engine(.16+.34*speed/TOP_SPEED+.1*boostGain,.70+speed*.013+.28*boostGain)
   else speed=0 engine(0,1) end
-  local drifting=now>=1 and now<=3 and m:GetAttribute("Grounded")~=false
+  local drifting=now==1 and m:GetAttribute("Grounded")~=false
   slideGain+=((drifting and 1 or 0)-slideGain)*(1-math.exp(-16*dt))
-  slide(slideGain<.025 and 0 or slideGain,.85+speed*.005+(now==3 and .16 or now==2 and .08 or 0))
-  if now~=stage then
-   if now==2 then Audio.play("DriftCharge") elseif now==3 then Audio.play("DriftCharge",1.15,1.4)
-   elseif now==5 then Audio.play("MiniTurbo") end
-   stage=now
-  end
+  slide(slideGain<.025 and 0 or slideGain,.85+speed*.005)
   local item=p:GetAttribute("Weapon") or ""
   if item~="" and weapon=="" and not down and pos then Audio.play("Pickup") end
   if dead and not down then Audio.play("Knockout") end

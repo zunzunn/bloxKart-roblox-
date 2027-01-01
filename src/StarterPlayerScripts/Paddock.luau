@@ -355,7 +355,7 @@ return function(p,gui,label,play,cam)
    {"02   Use an item","Tap the item or press Space."},
    {"03   Start a match","Two drivers start a round."},
    {"04   Join in","Enter a match at any time."},
-  },"Hold a hard turn to drift, then straighten out for a turbo.")
+  },"Use solo practice to learn the arena.")
  end,false,.15)
  -- Garage: the camera moves in on the kart and the paint bar rises from below.
  local viewHome={}

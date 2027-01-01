@@ -50,14 +50,11 @@ return function(arena,gui,fx)
   -- Karts leave and re-enter the arena on every knockout: only fit each one once.
   if m:FindFirstChild("ParticlesFitted") then return end
   Instance.new("Folder",m).Name="ParticlesFitted"
-  local wheels,jets,sparks={},{},{}
+  local wheels,jets={},{}
   for _,side in {-1,1} do
    local wheel=Instance.new("Attachment",root) wheel.Position=Vector3.new(side*2.25,-.49,1.34)
    local smoke=emitter(wheel,"d6dff5",1.32,true) smoke.Speed=NumberRange.new(1.5,3.5)
    table.insert(wheels,smoke)
-   local spark=emitter(wheel,"05cee9",.8,false) spark.Rate=34 spark.Speed=NumberRange.new(7,14)
-   spark.EmissionDirection=Enum.NormalId.Back spark.Acceleration=Vector3.new(0,-20,0)
-   table.insert(sparks,spark)
    local pipe=Instance.new("Attachment",root) pipe.Position=Vector3.new(side*2.35,1.34,4.21)
    local jet=emitter(pipe,"44edff",1.05,false)
    jet.EmissionDirection=Enum.NormalId.Back jet.Speed=NumberRange.new(9,17) jet.SpreadAngle=Vector2.new(12,12)
@@ -65,15 +62,8 @@ return function(arena,gui,fx)
   end
   local function update()
    local stage=m:GetAttribute("Drift")
-   for _,e in wheels do e.Enabled=enabled and stage~=nil and stage>=1 and stage<=3 end
-   for _,e in sparks do
-    e.Enabled=enabled and (stage==2 or stage==3)
-    e.Color=ColorSequence.new(Color3.fromHex(stage==3 and "ff8d18" or "05cee9"))
-   end
-   for _,e in jets do
-    e.Enabled=enabled and (stage==4 or stage==5)
-    e.Color=ColorSequence.new(Color3.fromHex(stage==5 and "ffb02e" or "44edff"))
-   end
+   for _,e in wheels do e.Enabled=enabled and stage==1 end
+   for _,e in jets do e.Enabled=enabled and stage==4 end
   end
   active[m]=update update()
   m:GetAttributeChangedSignal("Drift"):Connect(update)

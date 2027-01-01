@@ -52,7 +52,7 @@ local play=label("▶  PLAY",.5,.82,.31,.13,"ff870d",true)
 local hint=label("FALL ARENA   /   BLOXKART",.5,.94,.48,.06,"172653")
 local weapon=label("",.5,.84,.28,.08,"6633c7") weapon.Visible=false
 local meter=label("",.5,.795,.126,.036,"127ac7") meter.Visible=false
-local colors={"548fc4","05cee9","ff8d18","ed4570","ffb02e"}
+local colors={"548fc4","05cee9","ff8d18","ed4570"}
 local function effects(m)
  if not m.Name:match("^Kart_") then return end
  local wheel=m:WaitForChild("Chassis",5)
@@ -336,7 +336,7 @@ u.InputBegan:Connect(function(i,g)
  for j,k in {Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four} do if i.KeyCode==k then vote(j) end end
 end)
 local info=label("",.5,.112,.294,.038,"2255ab") info.Visible=false pad(info,.05,.12)
-local arrow=label("▲",.5,.175,.029,.042,"ff9427") arrow.Visible=false
+local pointTo=require(script.Parent:WaitForChild("ObjectiveArrow"))(gui,fx)
 local V=Vector3.new
 local gates=currentCfg.gates
 arena:GetAttributeChangedSignal("MapId"):Connect(function()
@@ -381,7 +381,7 @@ local function styleKart(m)
 end
 arena.ChildAdded:Connect(styleKart)
 for _,m in arena:GetChildren() do task.spawn(styleKart,m) end
-local function objectives(m)
+local function objectives(m,dt)
  local mode=arena:GetAttribute("Mode")
  local voting=arena:GetAttribute("Voting")==true
  swap.Visible=arena:GetAttribute("Practice")==true
@@ -422,8 +422,8 @@ local function objectives(m)
  elseif mode=="Team Battle" then
   info.Text=(p:GetAttribute("Side") or "").." team   •   Red "..(arena:GetAttribute("Red") or 0).."   :   "..(arena:GetAttribute("Blue") or 0).." Blue"
  end
- arrow.Visible=target~=nil and m~=nil
- if arrow.Visible then local d=cam.CFrame:VectorToObjectSpace((target-m:GetPivot().Position)*V(1,0,1)) arrow.Rotation=math.deg(math.atan2(d.X,-d.Z)) end
+ local chasing=king and (arena:GetAttribute("Crown") or 0)~=0
+ pointTo(dt,cam,m and m:GetPivot().Position or Vector3.zero,m and target or nil,chasing and "ff5a3c" or "ffb21b")
 end
 
 local last,previous,focusPos
@@ -530,11 +530,11 @@ game:GetService("RunService").RenderStepped:Connect(function(dt)
  cam.CameraType=Enum.CameraType.Scriptable
  local m=arena:FindFirstChild(name)
  if playing then
- objectives(m)
+ objectives(m,dt)
  local stage=m and m:GetAttribute("Drift") or 0
- fx.present(meter,stage>=4)
- if stage>=4 then
-  meter.Text=stage==5 and "TURBO" or "NITRO"
+ fx.present(meter,stage==4)
+ if stage==4 then
+  meter.Text="NITRO"
   meter.BackgroundColor3=Color3.fromHex(colors[stage])
  end
  mix(m,dt)
@@ -591,7 +591,7 @@ game:GetService("RunService").RenderStepped:Connect(function(dt)
  if focusPos then pace+=(math.min(1,(pos-focusPos).Magnitude/math.max(dt,.001)/60)-pace)*(1-math.exp(-5*dt)) end
  focusPos=pos
  local boost=m:GetAttribute("Drift")
- zoom+=((boost==4 and 84 or boost==5 and 78 or 66+5*pace)-zoom)*(1-math.exp(-7*dt))
+ zoom+=((boost==4 and 84 or 66+5*pace)-zoom)*(1-math.exp(-7*dt))
  cam.CFrame=clearSight(last,pos,dt)*CFrame.new(0,.11*kick,.48*kick)*shakeOffset
  cam.FieldOfView=math.clamp(zoom+kick*2+punch,50,100)
  end
