@@ -2,6 +2,7 @@ local Players = game.Players
 local rs = game.ReplicatedStorage
 local input = rs.KartInput
 local MapConfig = require(rs.MapConfig)
+local Liveries = require(rs.Liveries)
 local arena = workspace:WaitForChild("FallArena")
 
 local currentCfg = MapConfig.Default
@@ -321,19 +322,7 @@ input.OnServerEvent:Connect(function(p, t, s, fire)
 	local r = racers[p]
 	if not r then return end
 	if t == "Paint" and not r.ready and typeof(s) == "number" then
-		local paint = ({{"0044F9", "FF1428"}, {"003D67", "2affc9"}, {"53119A", "ff7623"}, {"181c36", "c4ff15"}})[s]
-		if paint then
-			for _, part in r.model:GetDescendants() do
-				local n = part.Name
-				if part:IsA("BasePart") then
-					if part:GetAttribute("Paint") == "Kart_Blue" or n == "Body" or n == "Wing" or n == "Cockpit" or n == "Fairing" then
-						part.Color = Color3.fromHex(paint[1])
-					elseif part:GetAttribute("Paint") == "Kart_Red" or n == "Nose" or n == "Fender" or n == "SidePod" or n == "Endplate" then
-						part.Color = Color3.fromHex(paint[2])
-					end
-				end
-			end
-		end
+		Liveries.apply(r.model, s)
 		return
 	end
 	if t == "Play" and not r.ready then

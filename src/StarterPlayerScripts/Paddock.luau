@@ -38,6 +38,8 @@ return function(p,gui,label,play,cam)
  view.Name="Showroom" view.BackgroundTransparency=1 view.Size=U(.52,compact and .39 or .442) view.Position=U(.24,compact and .245 or .285)
  view.Ambient=hex("dadcf7") view.LightColor=hex("fff5eb") view.LightDirection=Vector3.new(-.5,-1,-.7)
  local lens=Instance.new("Camera",view) lens.FieldOfView=33 view.CurrentCamera=lens
+ local Liveries=require(game.ReplicatedStorage:WaitForChild("Liveries"))
+ local livery=1
  local source,clone,parts
  local function refresh()
   local kart=p:FindFirstChild("Kart_"..p.UserId)
@@ -46,7 +48,10 @@ return function(p,gui,label,play,cam)
   if kart==source and n==parts then return end
   source=kart parts=n
   if clone then clone:Destroy() end
-  clone=kart:Clone() clone:PivotTo(CFrame.identity) clone.Parent=view
+  clone=kart:Clone()
+  -- Paint locally so the preview never waits for the server's copy.
+  if livery~=1 then Liveries.apply(clone,livery) end
+  clone:PivotTo(CFrame.identity) clone.Parent=view
  end
  -- Keep interactive controls below Roblox's top bar, including after a resize.
  local function round(obj,r)
@@ -113,10 +118,7 @@ return function(p,gui,label,play,cam)
  local tag=button(mapSlot,"Map","",22)
  local garage=panel(lobby,"Garage",0,0,.22,.18)
  local paint=button(slot(garage,"PaintSlot",.055,.10,.89,.49),"Customize","CUSTOMIZE",26,true)
- local palette={"Classic","Lagoon","Sunset","Volt"}
- local swatches={"329aff","22edd0","ff684a","c3ff32"}
- local index=1
- local sample=frame(garage,.265,.721,.08,.16,swatches[1])
+ local sample=frame(garage,.265,.721,.08,.16,Liveries.List[1].swatch)
  round(sample,.5)
  local note=copy(garage,"Finish","Classic",.38,.68,.5,.24,21,"d4f4ff",true)
  local helpSlot=slot(lobby,"HelpSlot",0,0,.18,.08)
@@ -150,7 +152,7 @@ return function(p,gui,label,play,cam)
   tag.Selectable=not locked
  end
  bind(tag,function()
-  if arena:GetAttribute("MapLocked") then return end
+  if arena:GetAttribute("MapLocked") then fx.deny(tag) return end
   curCfg=MapConfig.Maps[curCfg.index%#MapConfig.Maps+1]
   syncTag()
  end)
@@ -159,11 +161,6 @@ return function(p,gui,label,play,cam)
  syncTag()
 
  local zoomIn=0
- bind(paint,function()
-  zoomIn=1
-  index=index%#palette+1 note.Text=palette[index] sample.BackgroundColor3=hex(swatches[index]) parts=nil
-  game.ReplicatedStorage.KartInput:FireServer("Paint",index)
- end,false,.05)
  local input=game:GetService("UserInputService")
  local nav=game:GetService("GuiService")
  local active,closing,departing,prior=false,false,false,nil
@@ -181,46 +178,109 @@ return function(p,gui,label,play,cam)
   local key=copy(row,"Key","",.055,.18,.314,.64,23,"96eaff",true)
   local value=copy(row,"Details","",.408,.18,.56,.64,21,"ffffff",true)
   value.Font=Enum.Font.GothamBold
-  rows[i]={key,value}
+  rows[i]={key,value,row}
  end
  local foot=copy(modal,"Hint","",.053,.744,.894,.068,19,"c9eaff")
  foot.Font=Enum.Font.GothamMedium
  local backSlot=slot(modal,"BackSlot",.334,.851,.332,.108) backSlot.ZIndex=8
  local back=button(backSlot,"Back","BACK",23) back.Visible=false
- local group={play,mapArrow,paint,modes,tips,help,profile,garage,news}
- local opening
- local mapOpen=false
- local function dismiss()
-  if not active or mapOpen or closing then return end
+ -- Lobby pieces enter from the nearest screen edge, one after another.
+ local homes,sliding={},{}
+ local pieces={word1,word2,profile,helpSlot,garage,startSlot,news,footer}
+ local controls={play,mapArrow,paint,modes,tips,help,tag}
+ local wave=0
+ local present=false
+ local function offscreen(o)
+  local home=homes[o]
+  if o==word1 or o==word2 then return home-U(0,.55) end
+  if o==startSlot or o==footer then return home+U(0,.55) end
+  return home+U(home.X.Scale<.5 and -.5 or .5,0)
+ end
+ local function slide(o,goal,seconds,style,direction)
+  if sliding[o] then sliding[o]:Cancel() end
+  sliding[o]=tween(o,seconds,{Position=goal},style,direction)
+ end
+ local function enterLobby()
+  wave+=1 present=true
+  local id=wave
+  for _,b in controls do b.Visible=true end
+  for i,o in pieces do
+   if sliding[o] then sliding[o]:Cancel() end
+   o.Position=offscreen(o) o.Visible=true
+   task.delay((i-1)*.045,function()
+    if wave~=id then return end
+    local word=o==word1 or o==word2
+    slide(o,homes[o],word and .5 or .55,word and Enum.EasingStyle.Back or Enum.EasingStyle.Exponential)
+   end)
+  end
+ end
+ local function leaveLobby()
+  wave+=1 present=false
+  local id=wave
+  for _,b in controls do b.Visible=false end
+  for _,o in pieces do slide(o,offscreen(o),.2,Enum.EasingStyle.Quad,Enum.EasingDirection.In) end
+  task.delay(.21,function()
+   if wave~=id then return end
+   for _,o in pieces do o.Visible=false end
+  end)
+ end
+ -- Showroom camera shots. TweenService moves the rig; render() adds orbit, breathing and parallax.
+ local SHOTS={
+  Intro={Distance=24,Height=10,Aim=1.5,Lens=40,Spin=.32},
+  Home={Distance=13,Height=4.7,Aim=1.5,Lens=33,Spin=.32},
+  Garage={Distance=11.6,Height=3.3,Aim=1.55,Lens=32,Spin=.55},
+  Maps={Distance=20,Height=9.5,Aim=1.5,Lens=36,Spin=.2},
+  Guide={Distance=16,Height=6.4,Aim=1.5,Lens=34,Spin=.14},
+  Launch={Distance=7.5,Height=2.2,Aim=1.6,Lens=46,Spin=1.4},
+ }
+ local rig={}
+ for key,value in SHOTS.Intro do rig[key]=Instance.new("NumberValue") rig[key].Name=key rig[key].Value=value end
+ local function shot(name,seconds)
+  for key,value in SHOTS[name] do tween(rig[key],seconds or .8,{Value=value},Enum.EasingStyle.Quint) end
+ end
+ local mapOpen,garageOpen=false,false
+ local modalRows={}
+ for _,row in rows do table.insert(modalRows,{row[3],row[3].Position}) end
+ local function raise(box,boxScale,dim,first)
+  active=true prior=nav.SelectedObject
+  leaveLobby()
+  veil.Visible=true veil.BackgroundTransparency=1
+  tween(veil,.22,{BackgroundTransparency=dim})
+  box.Visible=true boxScale.Scale=.8
+  tween(boxScale,.32,{Scale=1},Enum.EasingStyle.Back)
+  first.Visible=true
+  if prior or input.GamepadEnabled then nav.SelectedObject=first end
+ end
+ local function lower(box,boxScale,first)
   closing=true
-  if opening then opening:Cancel() end
-  tween(veil,.15,{BackgroundTransparency=1})
-  local exit=tween(scale,.15,{Scale=.9})
-  exit.Completed:Once(function()
-   modal.Visible=false veil.Visible=false back.Visible=false
-   for _,b in group do b.Visible=true end
+  tween(veil,.17,{BackgroundTransparency=1})
+  tween(boxScale,.17,{Scale=.8},Enum.EasingStyle.Quad,Enum.EasingDirection.In).Completed:Once(function()
+   box.Visible=false veil.Visible=false first.Visible=false
    active=false closing=false
+   enterLobby() shot("Home")
    nav.SelectedObject=prior
   end)
+ end
+ local function dismiss()
+  if not active or mapOpen or garageOpen or closing then return end
+  lower(modal,scale,back)
  end
  bind(back,dismiss)
  local function open(heading,entries,hint)
   if active or departing then return end
-  active=true prior=nav.SelectedObject
-  for _,b in group do b.Visible=false end
-  veil.Visible=true veil.BackgroundTransparency=1
-  tween(veil,.18,{BackgroundTransparency=.24})
   title.Text=heading foot.Text=hint
   for i,pair in entries do
    rows[i][1].Text=pair[1] rows[i][2].Text=pair[2]
   end
-  modal.Visible=true scale.Scale=.9
-  opening=tween(scale,.19,{Scale=1},Enum.EasingStyle.Quad)
-  back.Visible=true
-  if prior or input.GamepadEnabled then nav.SelectedObject=back end
+  raise(modal,scale,.24,back)
+  shot("Guide")
+  for i,entry in modalRows do
+   entry[1].Position=entry[2]+U(.09,0)
+   task.delay(.04+i*.04,function() tween(entry[1],.34,{Position=entry[2]},Enum.EasingStyle.Exponential) end)
+  end
  end
  input.InputBegan:Connect(function(i)
-  if active and not mapOpen and (i.KeyCode==Enum.KeyCode.ButtonB or i.KeyCode==Enum.KeyCode.Backspace or i.KeyCode==Enum.KeyCode.Escape) then dismiss() end
+  if active and not mapOpen and not garageOpen and (i.KeyCode==Enum.KeyCode.ButtonB or i.KeyCode==Enum.KeyCode.Backspace or i.KeyCode==Enum.KeyCode.Escape) then dismiss() end
  end)
  bind(help,function()
   open("CONTROLS",{
@@ -246,6 +306,70 @@ return function(p,gui,label,play,cam)
    {"04   Join in","Enter a match at any time."},
   },"Use solo practice to learn the arena.")
  end,false,.15)
+ -- Garage: the camera moves in on the kart and the paint bar rises from below.
+ local viewHome={}
+ local garageBar=panel(lobby,"GarageBar",0,0,.6,.2,4) garageBar.Visible=false
+ copy(garageBar,"Title","CHOOSE YOUR PAINT",.05,.07,.9,.24,24,"ffda65")
+ local paintButtons={}
+ local function barSlot(name,x,w)
+  local f=slot(garageBar,name,x,.4,w,.44) f.ZIndex=6
+  return f
+ end
+ local done=button(barSlot("DoneSlot",.804,.166),"Done","DONE",22,true)
+ done.Visible=false
+ local function markPaint()
+  for i,b in paintButtons do
+   local color=hex(i==livery and "ffe135" or "b1e9ff")
+   b:SetAttribute("Border",color) b.UIStroke.Color=color
+  end
+ end
+ local function choosePaint(i)
+  if not garageOpen or closing or i==livery then return end
+  livery=i zoomIn=1
+  note.Text=Liveries.List[i].name sample.BackgroundColor3=hex(Liveries.List[i].swatch)
+  if clone then Liveries.apply(clone,i) end
+  markPaint()
+  game.ReplicatedStorage.KartInput:FireServer("Paint",i)
+ end
+ for i,scheme in Liveries.List do
+  local b=button(barSlot("Paint"..i,.03+(i-1)*.193,.178),scheme.name,scheme.name,20)
+  b.BtnText.Position=U(.30,.112) b.BtnText.Size=U(.64,.686)
+  local dot=frame(b,.09,.27,.16,.38,scheme.swatch) dot.ZIndex=b.BtnText.ZIndex+1 round(dot,.5)
+  Instance.new("UIAspectRatioConstraint",dot).AspectRatio=1
+  local rim=Instance.new("UIStroke",dot) rim.Color=hex("ffffff") rim.Thickness=1.5
+  b.Visible=false
+  paintButtons[i]=b
+  bind(b,function() choosePaint(i) end)
+ end
+ local function frameKart(seconds)
+  local goal=garageOpen and viewHome.garage or viewHome.lobby
+  tween(view,seconds,goal,Enum.EasingStyle.Quint)
+  tween(shadow,seconds,garageOpen and viewHome.garageShadow or viewHome.lobbyShadow,Enum.EasingStyle.Quint)
+ end
+ local function closeGarage()
+  if not garageOpen or closing then return end
+  closing=true garageOpen=false
+  shot("Home") frameKart(.6)
+  tween(garageBar,.2,{Position=homes[garageBar]+U(0,.5)},Enum.EasingStyle.Quad,Enum.EasingDirection.In).Completed:Once(function()
+   garageBar.Visible=false done.Visible=false
+   for _,b in paintButtons do b.Visible=false end
+   active=false closing=false
+   enterLobby() nav.SelectedObject=prior
+  end)
+ end
+ bind(paint,function()
+  if active or departing then return end
+  active=true garageOpen=true prior=nav.SelectedObject
+  leaveLobby() shot("Garage") frameKart(.7) markPaint()
+  garageBar.Position=homes[garageBar]+U(0,.5) garageBar.Visible=true done.Visible=true
+  for _,b in paintButtons do b.Visible=true end
+  tween(garageBar,.45,{Position=homes[garageBar]},Enum.EasingStyle.Back)
+  if prior or input.GamepadEnabled then nav.SelectedObject=paintButtons[livery] end
+ end)
+ bind(done,closeGarage)
+ input.InputBegan:Connect(function(i)
+  if garageOpen and (i.KeyCode==Enum.KeyCode.ButtonB or i.KeyCode==Enum.KeyCode.Backspace or i.KeyCode==Enum.KeyCode.Escape) then closeGarage() end
+ end)
  local mapModal=panel(lobby,"MapSelectModal",.5,.5,.78,.80,10)
  mapModal.AnchorPoint=Vector2.new(.5,.5) mapModal.Visible=false round(mapModal,.045)
  local mmScale=Instance.new("UIScale",mapModal) mmScale.Scale=.9
@@ -262,13 +386,13 @@ return function(p,gui,label,play,cam)
   t.TextStrokeColor3=hex("09326b") t.TextStrokeTransparency=.2
   return t
  end
- secTitle(mapModal,"Free For All",0,.03,1)
+ secTitle(mapModal,"Choose a Map",0,.03,1)
 
  -- Separate the map and mode groups.
  local divH=frame(mapModal,.025,.535,.95,.006,"8fd0ff") divH.ZIndex=11 divH.BackgroundTransparency=.45
  local divV=frame(mapModal,.495,.545,.004,.42,"8fd0ff") divV.ZIndex=11 divV.BackgroundTransparency=.45
- secTitle(mapModal,"Teams",.025,.555,.45)
- secTitle(mapModal,"Specials",.52,.555,.45)
+ secTitle(mapModal,"Team Modes",.025,.555,.45)
+ secTitle(mapModal,"Special Modes",.52,.555,.45)
 
  -- Card builder with themed art, NEW ribbon, player count pill & selected highlight
  local mapCards={}
@@ -322,49 +446,59 @@ return function(p,gui,label,play,cam)
    round(rib,.38)
    copy(rib,"New","NEW",.08,.11,.84,.78,15)
   end
-  -- Hover pop animation
-  local cScale=Instance.new("UIScale",card)
-  card.MouseEnter:Connect(function() tween(cScale,.12,{Scale=1.023},Enum.EasingStyle.Back) end)
-  card.MouseLeave:Connect(function() tween(cScale,.12,{Scale=1.0},Enum.EasingStyle.Quad) end)
-  card.Activated:Connect(function()
-   tween(cScale,.07,{Scale=.95}).Completed:Once(function() tween(cScale,.12,{Scale=1.0},Enum.EasingStyle.Back) end)
-   if onClick then onClick() end
-  end)
+  card:SetAttribute("Border",cs.Color)
+  bind(card,function() onClick(card) end,false,nil,{depth=false})
   return card,cs
  end
 
  local function refreshCardSelection()
   for id,info in pairs(mapCards) do
    local sel=(curCfg.id==id)
-   info.stroke.Color=hex(sel and "ffe135" or "9ed9ff")
+   local color=hex(sel and "ffe135" or "9ed9ff")
+   info.card:SetAttribute("Border",color) info.stroke.Color=color
    info.stroke.Thickness=sel and 4.5 or 2.5
    info.badge.Visible=sel
   end
  end
 
+ -- The chosen mode is sent when a driver starts a solo practice session.
+ local modeCards={}
+ local modeChoice=1
+ local function refreshModes()
+  play:SetAttribute("ModeChoice",modeChoice)
+  for i,entry in modeCards do
+   local chosen=i==modeChoice
+   local color=hex(chosen and "ffe135" or "9ed9ff")
+   entry.card:SetAttribute("Border",color)
+   entry.stroke.Color=color entry.stroke.Thickness=chosen and 4.5 or 2.5
+   entry.badge.Visible=chosen
+  end
+ end
+ local function pickMode(i)
+  modeChoice=modeChoice==i and 1 or i
+  refreshModes()
+ end
  local function closeMapModal()
-  if not mapOpen then return end
-  mapOpen=false closing=true
-  tween(veil,.14,{BackgroundTransparency=1})
-  local ex=tween(mmScale,.14,{Scale=.68})
-  ex.Completed:Once(function()
-   mapModal.Visible=false veil.Visible=false
-   for _,b in group do b.Visible=true end
-   active=false closing=false nav.SelectedObject=prior
-  end)
+  if not mapOpen or closing then return end
+  mapOpen=false
+  lower(mapModal,mmScale,closeX)
  end
  local function openMapModal()
-  if active or departing or arena:GetAttribute("MapLocked") then return end
-  active=true mapOpen=true prior=nav.SelectedObject
-  for _,b in group do b.Visible=false end
-  refreshCardSelection()
-  veil.Visible=true veil.BackgroundTransparency=1
-  tween(veil,.18,{BackgroundTransparency=.42})
-  mapModal.Visible=true mmScale.Scale=.90
-  if prior or input.GamepadEnabled then nav.SelectedObject=closeX end
-  tween(mmScale,.22,{Scale=1},Enum.EasingStyle.Back)
+  if active or departing then return end
+  if arena:GetAttribute("MapLocked") then fx.deny(mapArrow) return end
+  mapOpen=true
+  refreshCardSelection() refreshModes()
+  raise(mapModal,mmScale,.42,closeX)
+  shot("Maps")
  end
 
+ local function selectedBadge(card,x,w)
+  local badge=frame(card,x,.065,w,.158,"ffe135") badge.ZIndex=14
+  round(badge,.38)
+  copy(badge,"Selection","SELECTED",.05,.11,.9,.78,15,"533008")
+  badge.Visible=false
+  return badge
+ end
  -- Populate Top Row (Free For All) with all real playable maps from MapConfig.Maps!
  local nMaps=#MapConfig.Maps
  local padX=.03
@@ -375,31 +509,24 @@ return function(p,gui,label,play,cam)
  for i,mCfg in ipairs(MapConfig.Maps) do
   local th=themes[mCfg.id] or {a="3d9eff",b="1956b8",c="7be0ff",cap="12",sub="Arena"}
   local card,cs=buildCard(mapModal,startX+(i-1)*(cardW+gapX),.125,cardW,.37,mCfg.name,th.sub,th,th.cap,true,function()
+   if not mapOpen or closing then return end
    curCfg=mCfg
    syncTag()
    refreshCardSelection()
    closeMapModal()
   end)
-  local selBadge=frame(card,.288,.065,.38,.158,"ffe135") selBadge.ZIndex=14
-  round(selBadge,.38)
-  copy(selBadge,"Selection","SELECTED",.05,.11,.9,.78,15,"533008")
-  mapCards[mCfg.id]={stroke=cs,badge=selBadge}
+  mapCards[mCfg.id]={card=card,stroke=cs,badge=selectedBadge(card,.288,.38)}
  end
 
- -- Bottom Left: Teams Mode cards
- buildCard(mapModal,.035,.645,.205,.30,"Team Battle","4v4 • Teams",{a="246ce0",b="123e94",c="4db2ff",thumb="TeamBattle"},"8",true,function()
-  closeMapModal()
- end)
- buildCard(mapModal,.26,.645,.205,.30,"Crown Chase","Hold the Crown",{a="6c3de0",b="3c1c8f",c="f5b82e",thumb="CrownChase"},"8",false,function()
-  closeMapModal()
- end)
- -- Bottom Right: Specials Mode cards
- buildCard(mapModal,.525,.645,.205,.30,"Combat Race","Gates & Items",{a="19a88e",b="0f6b64",c="46e6b8",thumb="CombatRace"},"8",true,function()
-  closeMapModal()
- end)
- buildCard(mapModal,.75,.645,.21,.30,"Coming Soon","More maps soon",{a="465269",b="273042",c="6c7a94",thumb="ComingSoon"},"12",false,function()
-  closeMapModal()
- end)
+ local function modeCard(i,x,w,heading,sub,theme,isNew)
+  local card,cs=buildCard(mapModal,x,.645,w,.30,heading,sub,theme,"8",isNew,function() pickMode(i) end)
+  modeCards[i]={card=card,stroke=cs,badge=selectedBadge(card,.045,.56)}
+ end
+ modeCard(2,.035,.205,"Team Battle","4v4 • Teams",{a="246ce0",b="123e94",c="4db2ff",thumb="TeamBattle"},true)
+ modeCard(3,.26,.205,"Crown Chase","Hold the Crown",{a="6c3de0",b="3c1c8f",c="f5b82e",thumb="CrownChase"},false)
+ modeCard(4,.525,.205,"Combat Race","Gates & Items",{a="19a88e",b="0f6b64",c="46e6b8",thumb="CombatRace"},true)
+ buildCard(mapModal,.75,.645,.21,.30,"Coming Soon","More maps soon",{a="465269",b="273042",c="6c7a94",thumb="ComingSoon"},"12",false,fx.deny)
+ refreshModes()
 
  bind(mapArrow,openMapModal)
  bind(closeX,closeMapModal)
@@ -410,7 +537,14 @@ return function(p,gui,label,play,cam)
  end)
  -- Sizes are relative to the usable lobby, independent of gameplay HUD sizing.
  local function place(o,x,y,w,h)
-  o.Position=U(x,y) o.Size=U(w,h)
+  homes[o]=U(x,y) o.Size=U(w,h)
+  if sliding[o] then sliding[o]:Cancel() sliding[o]=nil end
+  if table.find(pieces,o) and not present then o.Position=offscreen(o)
+  else o.Position=homes[o] end
+ end
+ local function frames(o,key,x,y,w,h)
+  viewHome[key]={Position=U(x,y),Size=U(w,h)}
+  if garageOpen==(key:sub(1,6)=="garage") then o.Position=U(x,y) o.Size=U(w,h) end
  end
  local function layout()
   local size=gui.AbsoluteSize
@@ -429,8 +563,11 @@ return function(p,gui,label,play,cam)
    place(helpSlot,.54,.05,.415,.075)
    place(word1,.5,.223,.47,.096)
    place(word2,.5,.301,.53,.107)
-   place(view,.08,.345,.84,.267)
-   place(shadow,.285,.574,.43,.024)
+   frames(view,"lobby",.08,.345,.84,.267)
+   frames(shadow,"lobbyShadow",.285,.574,.43,.024)
+   frames(view,"garage",.02,.2,.96,.42)
+   frames(shadow,"garageShadow",.22,.585,.56,.028)
+   place(garageBar,.03,.72,.94,.15)
    place(startSlot,.115,.618,.77,.087)
    place(footer,.115,.735,.77,.061)
    place(garage,.04,.835,.425,.14)
@@ -443,8 +580,11 @@ return function(p,gui,label,play,cam)
    place(helpSlot,1-side-.03,.047,side,.087)
    place(word1,.5,.075,.26,.125)
    place(word2,.5,.183,.32,.15)
-   place(view,.27,.255,.46,.425)
-   place(shadow,.397,.635,.206,.038)
+   frames(view,"lobby",.27,.255,.46,.425)
+   frames(shadow,"lobbyShadow",.397,.635,.206,.038)
+   frames(view,"garage",.17,.05,.66,.66)
+   frames(shadow,"garageShadow",.35,.65,.3,.045)
+   place(garageBar,short and .12 or .19,.74,short and .76 or .62,.215)
    local w=short and .375 or .326
    place(startSlot,.5-w/2,.69,w,.122)
    place(footer,.5-w/2,.86,w,.086)
@@ -461,7 +601,9 @@ return function(p,gui,label,play,cam)
   else
    place(closeSlot,.916,.024,.061,.076)
   end
-  for _,b in {play,mapArrow,paint,tag,help,modes,tips,back,closeX} do
+  local sized={play,mapArrow,paint,tag,help,modes,tips,back,closeX,done}
+  for _,b in paintButtons do table.insert(sized,b) end
+  for _,b in sized do
    local min=b:FindFirstChildOfClass("UISizeConstraint")
    if min then min.MinSize=Vector2.zero end
    b.UIStroke.Thickness=short and 1.5 or 2.5
@@ -469,17 +611,20 @@ return function(p,gui,label,play,cam)
  end
  gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
  layout()
+ refresh()
+ enterLobby() shot("Home",1.5)
  task.defer(layout) -- Play receives its input binding after the lobby is mounted.
 
  if input.GamepadEnabled and input:GetLastInputType()==Enum.UserInputType.Gamepad1 then nav.SelectedObject=play end
  local motes={}
+ local pulse=0
  for i=1,19 do
   local dot=frame(sky,0,0,.003,.005,"cdf4ff") dot.Rotation=45 dot.BackgroundTransparency=.64
   motes[i]=dot
  end
  local driver,rest,extras
  local px,py=0,0
- local time,clock=0,0
+ local time,clock,orbit=0,0,.62
  local function render(dt)
   time+=dt clock-=dt
   if clock<=0 then clock=.18 refresh() end
@@ -488,11 +633,15 @@ return function(p,gui,label,play,cam)
   local use=input.MouseEnabled and input:GetLastInputType()==Enum.UserInputType.MouseMovement
   px+=((use and math.clamp(mouse.X/cam.ViewportSize.X-.5,-.5,.5) or 0)-px)*rate
   py+=((use and math.clamp(mouse.Y/cam.ViewportSize.Y-.5,-.5,.5) or 0)-py)*rate
-  local a=.62+time*.32+px*.29
-  local d=math.max(13,14/math.max(.45,view.AbsoluteSize.X/math.max(1,view.AbsoluteSize.Y)))
-  lens.FieldOfView=33-zoomIn*3
+  orbit+=dt*rig.Spin.Value
+  -- Breathing: slow, out-of-step drift keeps the shot alive without drawing attention.
+  local breathe=nav.ReducedMotionEnabled and 0 or 1
+  local a=orbit+px*.29+zoomIn*.5
+  local fit=math.max(1,1.077/math.max(.45,view.AbsoluteSize.X/math.max(1,view.AbsoluteSize.Y)))
+  local d=(rig.Distance.Value+.22*breathe*math.sin(time*.7))*fit
+  lens.FieldOfView=rig.Lens.Value-zoomIn*4
   zoomIn*=math.exp(-3*dt)
-  lens.CFrame=CFrame.lookAt(Vector3.new(math.sin(a)*d,4.7+py*1.7,-math.cos(a)*d),Vector3.new(0,1.5,0))
+  lens.CFrame=CFrame.lookAt(Vector3.new(math.sin(a)*d,rig.Height.Value+.16*breathe*math.sin(time*.95)+py*1.7,-math.cos(a)*d),Vector3.new(-px*.35,rig.Aim.Value,0))*CFrame.Angles(0,0,math.rad(.5)*breathe*math.sin(time*.55))
   if mapOpen then
    for _,tc in ipairs(thumbCams) do
     local ang=tc.base+time*0.42
@@ -500,9 +649,9 @@ return function(p,gui,label,play,cam)
    end
   end
   local playScale=play:FindFirstChild("Feedback")
-  if playScale and play.Visible and not active then
-   if playScale.Scale>=.97 and playScale.Scale<=1.06 then playScale.Scale=1+.028*math.sin(time*3.2) end
-  end
+  if playScale and play:GetAttribute("Resting") and not active and not departing and not nav.ReducedMotionEnabled then
+   playScale.Scale=1+.014*(1-math.cos(pulse*3.2)) pulse+=dt
+  else pulse=0 end
   for i,dot in motes do dot.Position=U((i*.618+time*.011)%1,(i*.397-time*(.014+i*.0006))%1) end
   if clone then
    local head=clone:FindFirstChild("Driver")
@@ -519,11 +668,14 @@ return function(p,gui,label,play,cam)
  local function close(callback)
   if active or departing then return end
   departing=true nav.SelectedObject=nil
+  leaveLobby() shot("Launch",.34)
+  task.wait(.2)
   local wipe=Instance.new("ScreenGui",p.PlayerGui) wipe.ScreenInsets=Enum.ScreenInsets.None wipe.DisplayOrder=50
   local flash=frame(wipe,0,0,1,1,"77ceff") flash.BackgroundTransparency=1
   local fade=tween(flash,.11,{BackgroundTransparency=0})
   fade.Completed:Once(function()
    lobby.Visible=false bg:Destroy() view:Destroy()
+   for _,value in rig do value:Destroy() end
    callback()
    tween(flash,.2,{BackgroundTransparency=1}).Completed:Once(function() wipe:Destroy() end)
   end)

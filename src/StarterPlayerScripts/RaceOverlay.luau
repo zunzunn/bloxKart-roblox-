@@ -64,12 +64,15 @@ return function(gui,p,arena,fx)
  local ctrlLabel=text(ctrlHint,60,0,158,32,"Unlock Mouse",15)
  ctrlLabel.TextXAlignment=Enum.TextXAlignment.Left
  local scales={}
+ local screenScale=1
+ local function rest() return screenScale end
  for _,v in {rank,health,timer,board,watching,ctrlHint} do scales[v]=Instance.new("UIScale",v) end
  local opened=false
  local function layout()
   local w,h=gui.AbsoluteSize.X,gui.AbsoluteSize.Y
   local s=math.clamp(math.min(w/1080,h/620),.90,1.45)
   if w<650 then s=math.max(.62,w/820) end
+  screenScale=s
   for _,v in scales do v.Scale=s end
   local topY=14
   rank.Position=px(16,66)
@@ -77,6 +80,8 @@ return function(gui,p,arena,fx)
   local gap=20*s
   local pairW=168*s+gap+136*s
   local startX=w*.5-pairW*.5
+  -- On narrow screens the centre pills would sit under the top-right buttons: drop them to the next row.
+  if startX+pairW>w-185 then topY=66 startX=w-16-pairW end
   health.Position=px(startX,topY)
   timer.Position=px(startX+168*s+gap,topY)
   watching.Position=px(w*.5-160*s,h*.26)
@@ -88,7 +93,7 @@ return function(gui,p,arena,fx)
  local entryCount=0
  local function toggleBoard()
   folded=not folded
-  board.Visible=(not folded) and entryCount>0
+  fx.present(board,(not folded) and entryCount>0,scales[board],rest)
  end
  local toggle=Instance.new("TextButton",rank) toggle.Size=UDim2.new(1,0,1,10) toggle.Position=px(0,-5) toggle.Text="" toggle.BackgroundTransparency=1
  fx.bind(toggle,toggleBoard)
@@ -108,8 +113,8 @@ return function(gui,p,arena,fx)
   if not opened then
    opened=true board.Visible=false rank.Visible=true timer.Visible=true health.Visible=true ctrlHint.Visible=true
    for i,f in {rank,health,timer} do
-    local s=scales[f] local goal=s.Scale s.Scale=goal*.64
-    task.delay(.04*(i-1),function() fx.tween(s,.17,{Scale=goal},Enum.EasingStyle.Back) end)
+    local s=scales[f] s.Scale=screenScale*.5
+    task.delay(.06*(i-1),function() fx.tween(s,.32,{Scale=screenScale},Enum.EasingStyle.Back) end)
    end
   end
   local down=p:GetAttribute("Down")
@@ -120,7 +125,7 @@ return function(gui,p,arena,fx)
   seconds.Text=state:match("(%d+)s$") or "Practice"
   seconds.TextSize=seconds.Text=="Practice" and 15 or 20
   local voting=arena:GetAttribute("Voting")
-  watching.Visible=down or voting==true
+  fx.present(watching,down or voting==true,scales[watching],rest)
   if down then
    local killer=game.Players:GetPlayerByUserId(p:GetAttribute("Killer") or 0)
    notice.Text="Watching "..(killer and killer.DisplayName or "arena").."   •   "..math.max(0,math.ceil((p:GetAttribute("RespawnAt") or 0)-workspace:GetServerTimeNow()))
@@ -139,7 +144,7 @@ return function(gui,p,arena,fx)
   position.Text=my..(({"st","nd","rd"})[my] or "th").." / "..math.max(1,#entries)
   local showCount=math.min(#entries,MAX_ROWS)
   board.Size=px(222,6+29*showCount)
-  board.Visible=(not folded) and showCount>0
+  fx.present(board,(not folded) and showCount>0,scales[board],rest)
   for i=1,MAX_ROWS do
    local row=rows[i]
    local entry=entries[i]

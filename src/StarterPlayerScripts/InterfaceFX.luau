@@ -1,5 +1,7 @@
+-- Shared UI motion and button feedback. Every interactive button goes through bind().
 local Tween=game:GetService("TweenService")
 local input=game:GetService("UserInputService")
+local HOVER,PRESS=1.04,.94
 local audio={}
 for i,file in {"clickfast.wav","switch.wav","electronicpingshort.wav"} do
  local sound=Instance.new("Sound",game.SoundService)
@@ -11,11 +13,14 @@ local function tone(i)
  local s=audio[i] s.PlaybackSpeed=({1.48,.86,1.7})[i]*(.95+math.random()*.1)
  s.TimePosition=0 s:Play()
 end
-local function tween(obj,seconds,props,style)
- local anim=Tween:Create(obj,TweenInfo.new(seconds,style or Enum.EasingStyle.Quad,Enum.EasingDirection.Out),props)
+local function tween(obj,seconds,props,style,direction)
+ local anim=Tween:Create(obj,TweenInfo.new(seconds,style or Enum.EasingStyle.Quad,direction or Enum.EasingDirection.Out),props)
  anim:Play() return anim
 end
-local function bind(b,callback,continuous,delay)
+-- options: depth=false skips the drop shadow, cooldown sets the repeat-click lockout.
+-- While the button is at rest its "Resting" attribute is true, so idle motion can share the scale.
+local function bind(b,callback,continuous,delay,options)
+ options=options or {}
  b.AutoButtonColor=false
  local scale=Instance.new("UIScale",b) scale.Name="Feedback"
  local limit=Instance.new("UISizeConstraint",b) limit.MinSize=Vector2.new(47,47)
@@ -25,7 +30,7 @@ local function bind(b,callback,continuous,delay)
  local hover,pressed=false,false
  local running={}
  local shadow
- if b.BackgroundTransparency<1 then
+ if b.BackgroundTransparency<1 and options.depth~=false then
   shadow=Instance.new("Frame") shadow.Name="Depth" shadow.Size=b.Size shadow.AnchorPoint=b.AnchorPoint
   shadow.Position=origin+UDim2.fromOffset(0,5) shadow.BackgroundColor3=b.BackgroundColor3:Lerp(Color3.fromRGB(9,24,57),.52)
   shadow.BorderSizePixel=0 shadow.ZIndex=b.ZIndex-1 shadow.Visible=b.Visible
@@ -33,24 +38,33 @@ local function bind(b,callback,continuous,delay)
   local corner=b:FindFirstChildOfClass("UICorner") if corner then corner:Clone().Parent=shadow end
   shadow.Parent=b.Parent
  end
- local function pose(bounce)
+ local function pose(release)
   for _,a in running do a:Cancel() end table.clear(running)
-  local t=pressed and .055 or bounce and .16 or .1
-  local style=bounce and Enum.EasingStyle.Back or Enum.EasingStyle.Quad
-  local size=pressed and .95 or hover and 1.06 or 1
-  table.insert(running,tween(scale,t,{Scale=size},style))
-  table.insert(running,tween(b,t,{Position=origin+UDim2.fromOffset(0,pressed and 4 or 0)},style))
-  if edge then table.insert(running,tween(edge,.09,{Color=hover and Color3.new(1,1,1) or border})) end
+  b:SetAttribute("Resting",false)
+  local size=pressed and PRESS or hover and HOVER or 1
+  local seconds=pressed and .06 or release and .42 or .14
+  local style=release and not pressed and Enum.EasingStyle.Elastic or Enum.EasingStyle.Quad
+  local motion=tween(scale,seconds,{Scale=size},style)
+  table.insert(running,motion)
+  table.insert(running,tween(b,pressed and .06 or .14,{Position=origin+UDim2.fromOffset(0,pressed and 3 or 0)}))
+  if edge then table.insert(running,tween(edge,.1,{Color=hover and Color3.new(1,1,1) or b:GetAttribute("Border") or border})) end
+  motion.Completed:Once(function(state)
+   if state==Enum.PlaybackState.Completed and not hover and not pressed then b:SetAttribute("Resting",true) end
+  end)
  end
  if delay then
   scale.Scale=.78
   task.delay(delay,function() if not hover and not pressed then pose(true) end end)
- end
+ else b:SetAttribute("Resting",true) end
  local function enter()
   if hover or not b.Visible then return end
   hover=true if not pressed then tone(1) pose(false) end
  end
- local function leave() hover=false pressed=false pose(true) end
+ local function leave()
+  if not hover and not pressed then return end
+  local wasPressed=pressed
+  hover=false pressed=false pose(wasPressed)
+ end
  local function down()
   if pressed then return end pressed=true tone(2) pose(false)
  end
@@ -69,7 +83,7 @@ local function bind(b,callback,continuous,delay)
  end)
  local last=-1
  local function activate()
-  if os.clock()-last<(b.Text=="CUSTOMIZE" and .35 or .22) or not b.Visible then return end
+  if os.clock()-last<(options.cooldown or .22) or not b.Visible then return end
   last=os.clock() up()
   if not continuous then tone(3) end
   if callback then callback() end
@@ -77,4 +91,36 @@ local function bind(b,callback,continuous,delay)
  b.Activated:Connect(activate)
  return activate
 end
-return {bind=bind,tween=tween}
+-- Pops a HUD element in or out. Safe to call every frame: only a change of state animates.
+-- rest() supplies the resting scale for elements whose UIScale also handles screen size.
+local shown={}
+local function present(obj,on,scale,rest)
+ on=on and true or false
+ local state=shown[obj]
+ if not state then
+  if not scale then scale=Instance.new("UIScale",obj) scale.Name="Present" end
+  state={on=obj.Visible,scale=scale} shown[obj]=state
+ end
+ if state.on==on then return end
+ state.on=on
+ if state.anim then state.anim:Cancel() end
+ local goal=rest and rest() or 1
+ if on then
+  obj.Visible=true state.scale.Scale=goal*.7
+  state.anim=tween(state.scale,.24,{Scale=goal},Enum.EasingStyle.Back)
+ else
+  state.anim=tween(state.scale,.13,{Scale=goal*.7},Enum.EasingStyle.Quad,Enum.EasingDirection.In)
+  state.anim.Completed:Once(function() if not state.on then obj.Visible=false state.scale.Scale=goal end end)
+ end
+end
+-- Short side-to-side shake for an action that is not available.
+local denying={}
+local function deny(obj)
+ if denying[obj] then return end
+ denying[obj]=true
+ task.spawn(function()
+  for _,angle in {3,-3,2,-1,0} do tween(obj,.05,{Rotation=angle}).Completed:Wait() end
+  denying[obj]=nil
+ end)
+end
+return {bind=bind,tween=tween,present=present,deny=deny}

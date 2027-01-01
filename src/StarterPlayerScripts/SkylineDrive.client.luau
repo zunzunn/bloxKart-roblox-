@@ -35,6 +35,12 @@ local function label(t,x,y,w,h,color,button)
  Instance.new("UITextSizeConstraint",a).MaxTextSize=52
  a.Parent=gui return a
 end
+-- Keeps scaled text off the rounded edges of plain HUD labels.
+local function pad(a,x,y)
+ local inset=Instance.new("UIPadding",a)
+ inset.PaddingLeft=UDim.new(x,0) inset.PaddingRight=UDim.new(x,0)
+ inset.PaddingTop=UDim.new(y,0) inset.PaddingBottom=UDim.new(y,0)
+end
 local title=label("BLOXKART",.5,.085,.32,.123,"1353d4")
 local play=label("▶  PLAY",.5,.82,.31,.13,"ff870d",true)
 local hint=label("FALL ARENA   /   BLOXKART",.5,.94,.48,.06,"172653")
@@ -88,7 +94,11 @@ local touch={}
 for _,a in {{"Left","◀",.08,.8},{"Right","▶",.225,.8},{"Up","GO",.746,.78},{"Down","REV",.746,.575},{"Fire","FIRE",.91,.785}} do
  local b=label(a[2],a[3],a[4],.126,.155,a[1]=="Fire" and "ff5933" or "186ada",true)
  if a[1]=="Fire" then b.BackgroundTransparency=1 b.TextTransparency=1 b.UIStroke.Enabled=false b.ZIndex=10 end
- b.Visible=false fx.bind(b,nil,true) table.insert(touch,b)
+ b.Visible=false
+ -- A full-screen holder slides the button in without fighting its press animation.
+ local holder=Instance.new("Frame",gui) holder.Name="Touch"..a[1] holder.BackgroundTransparency=1 holder.Size=UDim2.fromScale(1,1)
+ b.Parent=holder pad(b,.12,.12)
+ fx.bind(b,nil,true) table.insert(touch,b)
  b.InputBegan:Connect(function(i) if i.UserInputType==Enum.UserInputType.Touch then held[a[1]]=i end end)
 end
 u.InputEnded:Connect(function(i) for k,v in held do if v==i then held[k]=nil end end end)
@@ -96,16 +106,21 @@ local function start()
  if playing then return end
  hide(function()
  playing=true
- for i,widget in {weapon} do
-  local sc=Instance.new("UIScale",widget) sc.Scale=.6
-  task.delay((i-1)*.04,function() fx.tween(sc,.17,{Scale=1},Enum.EasingStyle.Back) end)
- end
  focus:Destroy() event:FireServer("Play",play:GetAttribute("MapChoice"))
- play.Visible=false title.Visible=false showTools() weapon.Visible=true
+ local mode=play:GetAttribute("ModeChoice") or 1
+ if mode~=1 and not arena:GetAttribute("MapLocked") then event:FireServer("Vote",mode) end
+ play.Visible=false title.Visible=false showTools()
  hint.Text="WASD / RT   •   Fire: Space / X   •   Auto drift"
  hint.Visible=false
  task.delay(9,function() hint.Visible=false end)
- for _,b in touch do b.Visible=u.TouchEnabled end
+ if u.TouchEnabled then
+  for i,b in touch do
+   b.Visible=true
+   local home=b.Parent.Position
+   b.Parent.Position=home+UDim2.fromScale(0,.4)
+   task.delay(.05*i,function() fx.tween(b.Parent,.4,{Position=home},Enum.EasingStyle.Exponential) end)
+  end
+ end
  end)
 end
 local activatePlay=fx.bind(play,start,false,0)
@@ -374,12 +389,34 @@ local function vote(i)
 end
 for i,titleText in modes do
  local b=label(titleText,.5,(i-1)*.119+.31,.37,.095,"1957bc",true)
- b.Visible=false fx.bind(b,function() vote(i) end) options[i]=b
+ b.Visible=false
+ local holder=Instance.new("Frame",gui) holder.Name="Vote"..i holder.BackgroundTransparency=1 holder.Size=UDim2.fromScale(1,1)
+ b.Parent=holder pad(b,.06,.14)
+ fx.bind(b,function() vote(i) end) options[i]=b
+end
+local votingShown=false
+local function showVotes(on)
+ if votingShown==on then return end
+ votingShown=on
+ for i,b in options do
+  local holder=b.Parent
+  local away=UDim2.fromScale(i%2==0 and 1 or -1,0)
+  if on then
+   b.Visible=true holder.Position=away
+   task.delay((i-1)*.06,function()
+    if votingShown then fx.tween(holder,.5,{Position=UDim2.new()},Enum.EasingStyle.Exponential) end
+   end)
+  else
+   fx.tween(holder,.2,{Position=away},Enum.EasingStyle.Quad,Enum.EasingDirection.In).Completed:Once(function()
+    if not votingShown then b.Visible=false end
+   end)
+  end
+ end
 end
 local swap=label("MODE",.85,.045,.094,.044,"1473c9",true) swap.Visible=false
 swap.Position=UDim2.new(1,-109,0,26) swap.AnchorPoint=Vector2.new(1,.5) swap.Size=UDim2.fromOffset(70,35) swap.Font=Enum.Font.FredokaOne swap.UITextSizeConstraint.MaxTextSize=16
 fx.bind(swap,function() vote((table.find(modes,arena:GetAttribute("Mode")) or 1)%4+1) end)
-local mapToast=label("",.5,.165,.28,.042,"0e5cb8") mapToast.Visible=false
+local mapToast=label("",.5,.165,.28,.042,"0e5cb8") mapToast.Visible=false pad(mapToast,.05,.12)
 local mapToastTimer=0
 u.InputBegan:Connect(function(i,g)
  if g or not playing then return end
@@ -388,7 +425,7 @@ u.InputBegan:Connect(function(i,g)
  end
  for j,k in {Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four} do if i.KeyCode==k then vote(j) end end
 end)
-local info=label("",.5,.112,.294,.038,"2255ab") info.Visible=false
+local info=label("",.5,.112,.294,.038,"2255ab") info.Visible=false pad(info,.05,.12)
 local arrow=label("▲",.5,.175,.029,.042,"ff9427") arrow.Visible=false
 local V=Vector3.new
 local gates=currentCfg.gates
@@ -398,7 +435,7 @@ arena:GetAttributeChangedSignal("MapId"):Connect(function()
  task.defer(rebuildBoxes)
  if playing then
   mapToast.Text=currentCfg.name.."  ("..currentCfg.index.."/"..#MapConfig.Maps..")"
-  mapToast.Visible=true
+  fx.present(mapToast,true)
   mapToastTimer=2.2
  end
 end)
@@ -440,12 +477,12 @@ local function objectives(m)
  swap.Visible=arena:GetAttribute("Practice")==true
  swap.Text="MODE ›"
  for i,b in options do
-  b.Visible=voting
   if voting then
    b.Text=i.."  "..modes[i].."   •   "..(arena:GetAttribute("Votes"..i) or 0)
    b.BackgroundColor3=Color3.fromHex(selected==i and "f68712" or "1957bc")
   end
  end
+ showVotes(voting)
  if not voting then selected=nil end
  local race=mode=="Combat Race" and not voting
  local king=mode=="Crown Chase" and not voting
@@ -453,7 +490,7 @@ local function objectives(m)
  ring.Parent=race and workspace or nil
  for _,post in posts do post.Parent=ring.Parent end
  crown.Parent=king and workspace or nil
- info.Visible=not voting and mode~="Free-for-all"
+ fx.present(info,not voting and mode~="Free-for-all")
  if race then
   local n=p:GetAttribute("Gates") or 0
   local i=n%8+1 target=gates[i]
@@ -534,7 +571,7 @@ end
 game:GetService("RunService").RenderStepped:Connect(function(dt)
  renderKarts(dt)
  elapsed+=dt
- if mapToastTimer>0 then mapToastTimer-=dt if mapToastTimer<=0 then mapToast.Visible=false end end
+ if mapToastTimer>0 then mapToastTimer-=dt if mapToastTimer<=0 then fx.present(mapToast,false) end end
  kick*=math.exp(-10*dt)
  flash=math.max(0,flash-dt)
  weapon.Size=UDim2.fromScale(.15,.166+flash*.06)
@@ -559,7 +596,7 @@ game:GetService("RunService").RenderStepped:Connect(function(dt)
  if playing then
  objectives(m)
  local stage=m and m:GetAttribute("Drift") or 0
- meter.Visible=stage==4
+ fx.present(meter,stage==4)
  if stage>0 then
   meter.Text="NITRO"
   meter.BackgroundColor3=Color3.fromHex(colors[stage])
@@ -567,8 +604,8 @@ game:GetService("RunService").RenderStepped:Connect(function(dt)
  mix(m,dt)
  panel(m,dt)
  local w=p:GetAttribute("Weapon")
- weapon.Visible=not p:GetAttribute("Down")
- caption.Visible=weapon.Visible
+ fx.present(weapon,not p:GetAttribute("Down"))
+ caption.Visible=true
  caption.Text=w and w~="" and string.upper(w) or "GET A BOX"
  weapon.Text=w and w~="" and "" or "?"
  timer+=dt
