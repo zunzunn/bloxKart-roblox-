@@ -430,6 +430,7 @@ input.OnServerEvent:Connect(function(p, t, s, fire)
 	shots[b] = {
 		r = r,
 		guided = w == "Homing",
+		weapon = w,
 		launchHit = launchHit,
 		gravity = arc and 94 or 0,
 		v = velocity,
@@ -595,7 +596,11 @@ game:GetService("RunService").Heartbeat:Connect(function(dt)
 		if active and not gone then
 			for p, r in racers do
 				if r.ready and rules:enemy(h.r, r) and not r.dead and now >= r.safe and distance(r) < 4.65 then
-					if now < r.shield then gone = true; break end
+					if now < r.shield then
+						gone = true
+						if racers[h.r.p] then input:FireClient(h.r.p, "Hit", "Shield") end
+						break
+					end
 					p:SetAttribute("Killer", h.r.p.UserId)
 					p:SetAttribute("RespawnAt", workspace:GetServerTimeNow() + 3)
 					r.dead = now + 3
@@ -606,6 +611,11 @@ game:GetService("RunService").Heartbeat:Connect(function(dt)
 						rules:score(h.r)
 						owner:SetAttribute("KO", owner:GetAttribute("KO") + 1)
 					end
+					input:FireAllClients("Elim", {
+						killer = owner.UserId, killerName = owner.DisplayName, killerSide = h.r.side,
+						victim = p.UserId, victimName = p.DisplayName, victimSide = r.side,
+						weapon = h.weapon, position = r.pos,
+					})
 					local fx = Instance.new("Explosion")
 					fx.BlastPressure = 0
 					fx.DestroyJointRadiusPercent = 0
@@ -627,6 +637,7 @@ game:GetService("RunService").Heartbeat:Connect(function(dt)
 							r.velocity += (d.Magnitude > .01 and d.Unit or Vector3.xAxis) * 66 * force
 							r.air = true
 							r.up = 23 * force
+							if r ~= h.r and racers[h.r.p] then input:FireClient(h.r.p, "Hit", "Knock") end
 						end
 					end
 				end

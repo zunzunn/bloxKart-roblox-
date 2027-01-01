@@ -1,6 +1,7 @@
 return function(p,gui,label,play,cam)
  local fx=require(script.Parent:WaitForChild("InterfaceFX"))
  local bind,tween=fx.bind,fx.tween
+ local Audio=require(script.Parent:WaitForChild("AudioManager"))
  local hex=Color3.fromHex
  local U=UDim2.fromScale
  local bg=Instance.new("ScreenGui",p.PlayerGui)
@@ -243,6 +244,7 @@ return function(p,gui,label,play,cam)
  for _,row in rows do table.insert(modalRows,{row[3],row[3].Position}) end
  local function raise(box,boxScale,dim,first)
   active=true prior=nav.SelectedObject
+  Audio.play("Open")
   leaveLobby()
   veil.Visible=true veil.BackgroundTransparency=1
   tween(veil,.22,{BackgroundTransparency=dim})
@@ -253,6 +255,7 @@ return function(p,gui,label,play,cam)
  end
  local function lower(box,boxScale,first)
   closing=true
+  Audio.play("Close")
   tween(veil,.17,{BackgroundTransparency=1})
   tween(boxScale,.17,{Scale=.8},Enum.EasingStyle.Quad,Enum.EasingDirection.In).Completed:Once(function()
    box.Visible=false veil.Visible=false first.Visible=false
@@ -339,7 +342,7 @@ return function(p,gui,label,play,cam)
   local rim=Instance.new("UIStroke",dot) rim.Color=hex("ffffff") rim.Thickness=1.5
   b.Visible=false
   paintButtons[i]=b
-  bind(b,function() choosePaint(i) end)
+  bind(b,function() choosePaint(i) end,false,nil,{sound="Select"})
  end
  local function frameKart(seconds)
   local goal=garageOpen and viewHome.garage or viewHome.lobby
@@ -349,6 +352,7 @@ return function(p,gui,label,play,cam)
  local function closeGarage()
   if not garageOpen or closing then return end
   closing=true garageOpen=false
+  Audio.play("Close")
   shot("Home") frameKart(.6)
   tween(garageBar,.2,{Position=homes[garageBar]+U(0,.5)},Enum.EasingStyle.Quad,Enum.EasingDirection.In).Completed:Once(function()
    garageBar.Visible=false done.Visible=false
@@ -360,6 +364,7 @@ return function(p,gui,label,play,cam)
  bind(paint,function()
   if active or departing then return end
   active=true garageOpen=true prior=nav.SelectedObject
+  Audio.play("Open")
   leaveLobby() shot("Garage") frameKart(.7) markPaint()
   garageBar.Position=homes[garageBar]+U(0,.5) garageBar.Visible=true done.Visible=true
   for _,b in paintButtons do b.Visible=true end
@@ -447,7 +452,7 @@ return function(p,gui,label,play,cam)
    copy(rib,"New","NEW",.08,.11,.84,.78,15)
   end
   card:SetAttribute("Border",cs.Color)
-  bind(card,function() onClick(card) end,false,nil,{depth=false})
+  bind(card,function() onClick(card) end,false,nil,{depth=false,sound=onClick~=fx.deny and "Select" or "Press"})
   return card,cs
  end
 
@@ -668,6 +673,7 @@ return function(p,gui,label,play,cam)
  local function close(callback)
   if active or departing then return end
   departing=true nav.SelectedObject=nil
+  Audio.play("Start")
   leaveLobby() shot("Launch",.34)
   task.wait(.2)
   local wipe=Instance.new("ScreenGui",p.PlayerGui) wipe.ScreenInsets=Enum.ScreenInsets.None wipe.DisplayOrder=50

@@ -1,8 +1,8 @@
+local Audio=require(script.Parent:WaitForChild("AudioManager"))
 return function(arena,gui,fx)
  local enabled=true
  local muted=false
  local buttons={}
- local volumes={}
  local function option(t,offset,fn)
   local b=Instance.new("TextButton",gui) b.Name=t b.Text=t b.AnchorPoint=Vector2.new(1,0)
   b.Position=UDim2.new(1,-offset,0,2) b.Size=UDim2.fromOffset(47,47)
@@ -14,10 +14,7 @@ return function(arena,gui,fx)
   fx.bind(b,function() face.BackgroundColor3=Color3.fromHex(fn() and "1488eb" or "53657c") end)
  end
  option("♫",6,function()
-  muted=not muted game.SoundService.KartMix.Volume=muted and 0 or 1
-  for _,s in game.SoundService:GetChildren() do if s.Name:match("^KartUI") then
-   volumes[s]=volumes[s] or s.Volume s.Volume=muted and 0 or volumes[s]
-  end end
+  muted=not muted Audio.setMuted(muted)
   return not muted
  end)
  local active={}

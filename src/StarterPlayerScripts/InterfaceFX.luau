@@ -2,22 +2,13 @@
 local Tween=game:GetService("TweenService")
 local input=game:GetService("UserInputService")
 local HOVER,PRESS=1.04,.94
-local audio={}
-for i,file in {"clickfast.wav","switch.wav","electronicpingshort.wav"} do
- local sound=Instance.new("Sound",game.SoundService)
- sound.Name="KartUI"..i sound.SoundId="rbxasset://sounds/"..file
- sound.Volume=({.55,.9,.4})[i] audio[i]=sound
-end
-task.spawn(function() game.ContentProvider:PreloadAsync(audio) end)
-local function tone(i)
- local s=audio[i] s.PlaybackSpeed=({1.48,.86,1.7})[i]*(.95+math.random()*.1)
- s.TimePosition=0 s:Play()
-end
+local Audio=require(script.Parent:WaitForChild("AudioManager"))
 local function tween(obj,seconds,props,style,direction)
  local anim=Tween:Create(obj,TweenInfo.new(seconds,style or Enum.EasingStyle.Quad,direction or Enum.EasingDirection.Out),props)
  anim:Play() return anim
 end
--- options: depth=false skips the drop shadow, cooldown sets the repeat-click lockout.
+-- options: depth=false skips the drop shadow, cooldown sets the repeat-click lockout,
+-- sound names the cue played on activation.
 -- While the button is at rest its "Resting" attribute is true, so idle motion can share the scale.
 local function bind(b,callback,continuous,delay,options)
  options=options or {}
@@ -58,7 +49,7 @@ local function bind(b,callback,continuous,delay,options)
  else b:SetAttribute("Resting",true) end
  local function enter()
   if hover or not b.Visible then return end
-  hover=true if not pressed then tone(1) pose(false) end
+  hover=true if not pressed then Audio.play("Hover") pose(false) end
  end
  local function leave()
   if not hover and not pressed then return end
@@ -66,7 +57,7 @@ local function bind(b,callback,continuous,delay,options)
   hover=false pressed=false pose(wasPressed)
  end
  local function down()
-  if pressed then return end pressed=true tone(2) pose(false)
+  if pressed then return end pressed=true Audio.play("Press") pose(false)
  end
  local function up()
   if pressed then pressed=false pose(true) end
@@ -85,7 +76,7 @@ local function bind(b,callback,continuous,delay,options)
  local function activate()
   if os.clock()-last<(options.cooldown or .22) or not b.Visible then return end
   last=os.clock() up()
-  if not continuous then tone(3) end
+  if not continuous then Audio.play(options.sound or "Click") end
   if callback then callback() end
  end
  b.Activated:Connect(activate)
@@ -118,6 +109,7 @@ local denying={}
 local function deny(obj)
  if denying[obj] then return end
  denying[obj]=true
+ Audio.play("Deny")
  task.spawn(function()
   for _,angle in {3,-3,2,-1,0} do tween(obj,.05,{Rotation=angle}).Completed:Wait() end
   denying[obj]=nil
