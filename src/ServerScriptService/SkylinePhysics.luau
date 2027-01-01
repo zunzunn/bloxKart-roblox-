@@ -54,6 +54,11 @@ local function collide(r, cfg)
 	if abs(r.pos.X) > limit then contact(r, -math.sign(r.pos.X) * X, abs(r.pos.X) - limit) end
 	if abs(r.pos.Z) > limit then contact(r, -math.sign(r.pos.Z) * Z, abs(r.pos.Z) - limit) end
 
+	if cfg.radius then
+		local flat = V(r.pos.X, 0, r.pos.Z)
+		if flat.Magnitude > cfg.radius then contact(r, -flat.Unit, flat.Magnitude - cfg.radius) end
+	end
+
 	local params = getParams()
 	local origin = V(r.pos.X, r.pos.Y + 1.65, r.pos.Z)
 	for _, dir in ipairs(DIRS) do
@@ -167,6 +172,11 @@ local function step(r, dt, cfg, t)
 	if not r.air and pad and not r.onPad and speed > 10 then
 		r.air = true
 		r.up = pad.up
+		if pad.dir then
+			-- Directional pads throw the kart at their target whichever way it drove on.
+			r.velocity = pad.dir * 60
+			r.aim = math.atan2(-pad.dir.X, -pad.dir.Z)
+		end
 	end
 	r.onPad = pad ~= nil
 
@@ -174,6 +184,11 @@ local function step(r, dt, cfg, t)
 	if not r.air and oldGround and (not ground or ground < oldGround - 1.8) then
 		r.air = true
 		r.up = (oldDir and oldH > 1.8) and math.max(0, r.velocity:Dot(oldDir) * .56) or 0
+	end
+
+	if not r.air then r.aim = nil end
+	if r.aim then
+		r.yaw += ((r.aim - r.yaw + math.pi) % (2 * math.pi) - math.pi) * (1 - math.exp(-6 * dt))
 	end
 
 	if r.air then

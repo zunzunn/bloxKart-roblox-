@@ -150,4 +150,31 @@ end
 for _,p in {{0,-52.5},{51,-51},{52.5,0},{51,51},{0,52.5},{-51,51},{-52.5,0},{-51,-51}} do
  table.insert(volcano.gates,at(p[1],p[2],0)+V(0,1,0))
 end
-return {Maps={arena,volcano},ById={FallArena=arena,VolcanoArena=volcano},Default=arena}
+-- Maps below were built from Blender files at world scale, so their points are plain studs.
+-- spawns carry the heading the kart starts with. pads throw karts along dir at 60 studs per second.
+local N,E,S,W=0,-math.pi/2,math.pi,math.pi/2
+local function starts(map,list)
+ for _,q in list do
+  table.insert(map.spawns,V(q[1],q[2]+.76,q[3])) table.insert(map.headings,q[4])
+ end
+end
+local function route(map,list) for _,q in list do table.insert(map.gates,V(q[1],71,q[2])) end end
+local skyport={
+ id="SkyportHangar",name="Skyport Hangar",tag="SKYPORT",index=3,half=232,floorY=70.76,hazardY=55,
+ lighting={ClockTime=13.5,Brightness=2.4,Ambient="A9B4CC",OutdoorAmbient="D4E2FF",AtmosphereDensity=.2,CCSaturation=.14,CCContrast=.05,CCTint="FBFCFF"},
+ spawns={},headings={},gates={},pads={{x=0,z=-14,hx=10,hz=6,up=59.5,dir=V(0,0,-1)}},
+ vents={},platforms={},ramps={},pits={},drops={},movingBridges={},crownPos=V(0,86.7,-101.5),
+}
+starts(skyport,{{-80.5,70,94.5,N},{84,70,-73.5,S},{80.5,70,94.5,N},{-84,70,-73.5,S},{-127.75,85.7,91,N},{127.75,85.7,91,N},{-127.75,85.7,-101.5,E},{127.75,85.7,-101.5,W}})
+route(skyport,{{0,-78},{78,-78},{84,0},{78,88},{0,96},{-78,88},{-84,0},{-78,-78}})
+local reef={
+ id="CandyReef",name="Candy Reef",tag="CANDY REEF",index=4,half=210,radius=159,floorY=70.76,hazardY=55,
+ lighting={ClockTime=14,Brightness=2.3,Ambient="93B8D8",OutdoorAmbient="BDE6FF",AtmosphereDensity=.26,CCSaturation=.16,CCContrast=.04,CCTint="EEFBFF"},
+ spawns={},headings={},gates={},pads={{x=0,z=60,hx=11,hz=8,up=54,dir=V(0,0,-1)}},
+ vents={},platforms={},ramps={},pits={},drops={},movingBridges={},crownPos=V(0,91.2,0),
+}
+starts(reef,{{139.5,70,0,math.pi/2},{-139.5,70,0,-math.pi/2},{69.75,70,-120.8,math.pi-.52},{-69.75,70,120.8,-1.05},{-69.75,70,-120.8,math.pi+.52},{69.75,70,120.8,1.05}})
+route(reef,{{0,-31},{108,-27},{108,0},{108,27},{0,31},{-108,27},{-108,0},{-108,-27}})
+local maps={arena,volcano,skyport,reef}
+local byId={} for _,map in maps do byId[map.id]=map end
+return {Maps=maps,ById=byId,Default=arena}

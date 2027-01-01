@@ -7,29 +7,8 @@ local Abilities = require(rs.Abilities)
 local arena = workspace:WaitForChild("FallArena")
 
 local currentCfg = MapConfig.Default
-local Lighting = game:GetService("Lighting")
-local function applyLighting(targetModel, cfg)
-	local lc = targetModel and targetModel:FindFirstChild("LightingConfig")
-	local src = lc and lc:GetAttributes() or cfg.lighting
-	if not src then return end
-	if src.ClockTime then Lighting.ClockTime = src.ClockTime end
-	if src.Brightness then Lighting.Brightness = src.Brightness end
-	if src.Ambient then Lighting.Ambient = Color3.fromHex(src.Ambient) end
-	if src.OutdoorAmbient then Lighting.OutdoorAmbient = Color3.fromHex(src.OutdoorAmbient) end
-	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
-	if atm then
-		if src.AtmosphereDensity then atm.Density = src.AtmosphereDensity end
-		if src.AtmosphereColor then atm.Color = Color3.fromHex(src.AtmosphereColor) end
-		if src.AtmosphereDecay then atm.Decay = Color3.fromHex(src.AtmosphereDecay) end
-		if src.AtmosphereHaze then atm.Haze = src.AtmosphereHaze end
-	end
-	local cc = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
-	if cc then
-		if src.CCTint then cc.TintColor = Color3.fromHex(src.CCTint) end
-		if src.CCSaturation then cc.Saturation = src.CCSaturation end
-		if src.CCContrast then cc.Contrast = src.CCContrast end
-	end
-end
+local applyLighting = require(rs.MapLighting)
+local Catalog = require(rs.KartCatalog)
 -- Keep world-space driving bounds and spawns aligned with the roof in Team Create.
 if arena:FindFirstChild("Roof") then
 	local shift = Vector3.new(0, 34, 0) - arena.Roof.Position
@@ -85,7 +64,8 @@ local function equip(r, w)
 	kit.Name = "Loadout"
 	kit.PrimaryPart = kit.Root
 	kit:ScaleTo(w == "Mine" and .79 or .68)
-	local offset = C(2.48, 3.21, .4)
+	local rackAt = kart:GetAttribute("Rack")
+	local offset = C(rackAt)
 	if w == "Shield" or w == "Nitro" then offset *= CFrame.Angles(0, math.pi, 0) end -- face the driver's camera
 	if w == "Mine" then offset *= CFrame.Angles(math.rad(-30), 0, 0) end
 	kit:PivotTo(kart:GetPivot() * offset)
@@ -99,7 +79,7 @@ local function equip(r, w)
 	rack.Color = Color3.fromHex("263154")
 	rack.Material = Enum.Material.Metal
 	rack.Size = V(.64, .95, .7)
-	rack.CFrame = kart:GetPivot() * C(2.48, 2.14, .4)
+	rack.CFrame = kart:GetPivot() * C(rackAt - V(0, 1.07, 0))
 	rack.Parent = kit
 	for _, part in kit:GetDescendants() do attach(kart,part) end
 	kit.Parent = kart
@@ -109,9 +89,12 @@ local function spawnKart(r)
 	local a = (r.slot % 2 * math.pi + math.floor(r.slot / 2) * math.pi / 4)
 	if currentCfg.spawns and #currentCfg.spawns > 0 then
 		r.pos = currentCfg.spawns[(r.slot % #currentCfg.spawns) + 1]
-		r.yaw = math.atan2(r.pos.X, r.pos.Z)
-		-- Past one kart per marked spawn, start a second row further in.
-		if r.slot >= #currentCfg.spawns then r.pos -= (r.pos * V(1, 0, 1)).Unit * 12 end
+		local heading = currentCfg.headings and currentCfg.headings[(r.slot % #currentCfg.spawns) + 1]
+		r.yaw = heading or math.atan2(r.pos.X, r.pos.Z)
+		-- Past one kart per marked spawn, start a second row further ahead.
+		if r.slot >= #currentCfg.spawns then
+			r.pos += heading and CFrame.Angles(0, heading, 0).LookVector * 12 or (r.pos * V(1, 0, 1)).Unit * -12
+		end
 	else
 		local sr = currentCfg.spawnRadius or (currentCfg.half * 0.74)
 		r.pos = V(math.sin(a) * sr, currentCfg.floorY, math.cos(a) * sr)
@@ -123,6 +106,7 @@ local function spawnKart(r)
 	r.flight = nil
 	r.model:SetAttribute("Grounded", true)
 	r.onPad = false
+	r.aim = nil
 	r.tap = 0
 	r.released = nil
 	r.sliding = false
@@ -152,6 +136,69 @@ local function spawnKart(r)
 	r.p:SetAttribute("Down", false)
 end
 
+local function buildKart(p, id)
+	local m = Catalog.create(id)
+	m.Name = "Kart_" .. p.UserId
+	m:SetAttribute("Kart", id)
+	return m
+end
+
+-- Puts a big-headed copy of the player's avatar in the seat and hides the real character.
+local function seatDriver(r, c)
+	local head = c:WaitForChild("Head", 10)
+	if not head or racers[r.p] ~= r then return end
+	local root = c:WaitForChild("HumanoidRootPart", 10)
+	if not root or racers[r.p] ~= r then return end
+	root.Anchored = true
+	root.CFrame = C(0, 45, 0)
+	local m = r.model
+	local face = head:Clone()
+	for _, o in face:GetDescendants() do
+		if o:IsA("JointInstance") or o:IsA("Constraint") or o:IsA("LuaSourceContainer") then o:Destroy() end
+		if o:IsA("Decal") then o.Transparency = 0 end
+	end
+	if m:FindFirstChild("Driver") then m.Driver:Destroy() end
+	face.Name = "Driver"
+	face.Transparency = 0
+	face.Anchored = true
+	face.CanCollide = false
+	face.Size *= 1.65
+	face.CFrame = m:GetPivot() * C(m:GetAttribute("Head"))
+	if r.ready then attach(m, face) end
+	face.Parent = m
+	local function hat(a)
+		if not a:IsA("Accessory") or r.model ~= m then return end
+		local h = a:FindFirstChild("Handle")
+		local att = h and h:FindFirstChildOfClass("Attachment")
+		local target = att and head:FindFirstChild(att.Name)
+		if not target then return end
+		local copy = h:Clone()
+		for _, obj in copy:GetDescendants() do
+			if obj:IsA("JointInstance") or obj:IsA("Constraint") or obj:IsA("LuaSourceContainer") then obj:Destroy() end
+		end
+		copy.Transparency = 0
+		copy.Anchored = true
+		copy.CanCollide = false
+		copy.Name = "Hat"
+		local mesh = copy:FindFirstChildOfClass("SpecialMesh")
+		if mesh then mesh.Scale *= 1.65 else copy.Size *= 1.65 end
+		local offset = target.CFrame * att.CFrame:Inverse()
+		copy.CFrame = face.CFrame * C(offset.Position * 1.65) * offset.Rotation
+		if r.ready then attach(m, copy) end
+		copy.Parent = face
+	end
+	r.wearHat = hat
+	for _, a in c:GetChildren() do hat(a) end
+	if r.hidden == c then return end
+	r.hidden = c
+	local function hide(o)
+		if o:IsA("BasePart") or o:IsA("Decal") then o.Transparency = 1 end
+	end
+	c.ChildAdded:Connect(function(a) if r.wearHat then r.wearHat(a) end end)
+	for _, o in c:GetDescendants() do hide(o) end
+	c.DescendantAdded:Connect(hide)
+end
+
 local function join(p)
 	if racers[p] then return end
 	local slot = 0
@@ -160,61 +207,11 @@ local function join(p)
 	while used[slot] do slot += 1 end
 	p:SetAttribute("Full", slot >= MAX_RACERS)
 	if slot >= MAX_RACERS then return end
-	local m = rs.SkyKart:Clone()
-	m.Name = "Kart_" .. p.UserId
-	local r = {model = m, p = p, slot = slot, t = 0, s = 0, last = -1, fire = 0}
+	local r = {model = buildKart(p, Catalog.Default), p = p, slot = slot, t = 0, s = 0, last = -1, fire = 0}
 	racers[p] = r
 	p:SetAttribute("KO", 0)
 	spawnKart(r)
-	local function driver(c)
-		local head = c:WaitForChild("Head", 10)
-		if not head or racers[p] ~= r then return end
-		local root = c:WaitForChild("HumanoidRootPart", 10)
-		if not root or racers[p] ~= r then return end
-		root.Anchored = true
-		root.CFrame = C(0, 45, 0)
-		local function hide(o)
-			if o:IsA("BasePart") or o:IsA("Decal") then o.Transparency = 1 end
-		end
-		local face = head:Clone()
-		if face then
-			for _, o in face:GetDescendants() do
-				if o:IsA("JointInstance") or o:IsA("Constraint") or o:IsA("LuaSourceContainer") then o:Destroy() end
-			end
-			if m:FindFirstChild("Driver") then m.Driver:Destroy() end
-			face.Name = "Driver"
-			face.Anchored = true
-			face.CanCollide = false
-			face.Size *= 1.65
-			face.CFrame = m:GetPivot() * C(0, 2.58, -.04)
-			if r.ready then attach(m,face) end
-			face.Parent = m
-		end
-		local function hat(a)
-			if not a:IsA("Accessory") or not face then return end
-			local h = a:FindFirstChild("Handle")
-			local att = h and h:FindFirstChildOfClass("Attachment")
-			local target = att and head:FindFirstChild(att.Name)
-			if not target then return end
-			local copy = h:Clone()
-			for _, obj in copy:GetDescendants() do
-				if obj:IsA("JointInstance") or obj:IsA("Constraint") or obj:IsA("LuaSourceContainer") then obj:Destroy() end
-			end
-			copy.Anchored = true
-			copy.CanCollide = false
-			copy.Name = "Hat"
-			local mesh = copy:FindFirstChildOfClass("SpecialMesh")
-			if mesh then mesh.Scale *= 1.65 else copy.Size *= 1.65 end
-			local offset = target.CFrame * att.CFrame:Inverse()
-			copy.CFrame = face.CFrame * C(offset.Position * 1.65) * offset.Rotation
-			if r.ready then attach(m,copy) end
-			copy.Parent = face
-		end
-		for _, a in c:GetChildren() do hat(a) end
-		c.ChildAdded:Connect(hat)
-		for _, o in c:GetDescendants() do hide(o) end
-		c.DescendantAdded:Connect(hide)
-	end
+	local function driver(c) seatDriver(r, c) end
 	p.CharacterAdded:Connect(driver)
 	if p.Character then task.spawn(driver, p.Character) end
 end
@@ -278,7 +275,7 @@ local function blocked(v)
 end
 
 local function surfaceHeightAt(origin)
- if currentCfg.id=="VolcanoArena" then
+ if currentCfg.id~="FallArena" then
   local params=RaycastParams.new()
   params.FilterType=Enum.RaycastFilterType.Include
   params.FilterDescendantsInstances={arena}
@@ -334,6 +331,14 @@ end
 input.OnServerEvent:Connect(function(p, t, s, fire)
 	local r = racers[p]
 	if not r then return end
+	if t == "Kart" and not r.ready and typeof(s) == "string" and Catalog.ById[s] then
+		if r.model:GetAttribute("Kart") == s then return end
+		r.model:Destroy()
+		r.model = buildKart(p, s)
+		spawnKart(r)
+		if p.Character then task.spawn(seatDriver, r, p.Character) end
+		return
+	end
 	if t == "Paint" and not r.ready and typeof(s) == "number" then
 		Liveries.apply(r.model, s)
 		return

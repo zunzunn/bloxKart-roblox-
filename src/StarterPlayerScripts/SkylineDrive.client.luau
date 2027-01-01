@@ -10,8 +10,6 @@ local name="Kart_"..p.UserId
 local gui=Instance.new("ScreenGui") gui.Name="BloxKart" gui.ResetOnSpawn=false gui.IgnoreGuiInset=true gui.Parent=p.PlayerGui
 local cam=workspace.CurrentCamera
 local playing=false
-local focus=Instance.new("DepthOfFieldEffect")
-focus.FocusDistance=16 focus.InFocusRadius=6 focus.FarIntensity=.37 focus.NearIntensity=0 focus.Parent=cam
 -- A kart is re-added to the arena after every knockout, so each effect marks the karts it has handled.
 -- The mark is a local child: re-adding a kart resets its attributes but keeps children made on this client.
 local function first(m,tag)
@@ -47,9 +45,6 @@ local function pad(a,x,y)
  inset.PaddingLeft=UDim.new(x,0) inset.PaddingRight=UDim.new(x,0)
  inset.PaddingTop=UDim.new(y,0) inset.PaddingBottom=UDim.new(y,0)
 end
-local title=label("BLOXKART",.5,.085,.32,.123,"1353d4")
-local play=label("▶  PLAY",.5,.82,.31,.13,"ff870d",true)
-local hint=label("FALL ARENA   /   BLOXKART",.5,.94,.48,.06,"172653")
 local weapon=label("",.5,.84,.28,.08,"6633c7") weapon.Visible=false
 local meter=label("",.5,.795,.126,.036,"127ac7") meter.Visible=false
 local colors={"548fc4","05cee9","ff8d18","ed4570"}
@@ -79,19 +74,9 @@ local function effects(m)
 end
 arena.ChildAdded:Connect(effects)
 for _,m in arena:GetChildren() do if m.Name:match("^Kart_") then task.spawn(effects,m) end end
-title.BackgroundTransparency=1 title.UIStroke:Destroy()
-title.UITextSizeConstraint.MaxTextSize=112
-title.Font=Enum.Font.GothamBlack title.Rotation=-5
-local outline=Instance.new("UIStroke",title) outline.Thickness=5 outline.Color=Color3.fromHex("101c40")
-local grad=Instance.new("UIGradient",title) grad.Rotation=90
-grad.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromHex("ffffff")),ColorSequenceKeypoint.new(.53,Color3.fromHex("a8fbff")),ColorSequenceKeypoint.new(.54,Color3.fromHex("48cfff")),ColorSequenceKeypoint.new(1,Color3.fromHex("1184ff"))})
-play.Size=UDim2.fromScale(.24,.105) play.UIStroke.Thickness=4
-play.UIStroke.Color=Color3.fromHex("fff4b7")
-play.BackgroundColor3=Color3.fromHex("fa7819")
-hint.BackgroundTransparency=.09
-title.Visible=false hint.Visible=false
 local fx=require(script.Parent:WaitForChild("InterfaceFX"))
-local show,hide=require(script.Parent:WaitForChild("Paddock"))(p,gui,label,play,cam)
+local lobby=require(script.Parent:WaitForChild("Paddock"))(p,gui,cam)
+local applyLighting=require(rs:WaitForChild("MapLighting"))
 local mix=require(script.Parent:WaitForChild("RaceAudio"))(p,arena,event)
 local panel=require(script.Parent.RaceOverlay)(gui,p,arena,fx)
 local impact=require(script.Parent:WaitForChild("ImpactFX"))(gui,p,arena,fx)
@@ -112,16 +97,15 @@ end
 u.InputEnded:Connect(function(i) for k,v in held do if v==i then held[k]=nil end end end)
 local function start()
  if playing then return end
- if p:GetAttribute("Full") then fx.deny(play) return end
- hide(function()
+ if p:GetAttribute("Full") then lobby.deny() return end
+ lobby.close(function()
  playing=true
- focus:Destroy() event:FireServer("Play",play:GetAttribute("MapChoice"))
- local mode=play:GetAttribute("ModeChoice") or 1
+ local choice=lobby.choice
+ event:FireServer("Kart",choice.kart) event:FireServer("Paint",choice.paint)
+ event:FireServer("Play",choice.map)
+ local mode=choice.mode
  if mode~=1 and not arena:GetAttribute("MapLocked") then event:FireServer("Vote",mode) end
- play.Visible=false title.Visible=false showTools()
- hint.Text="WASD / RT   •   Fire: Space / X   •   Auto drift"
- hint.Visible=false
- task.delay(9,function() hint.Visible=false end)
+ showTools()
  if u.TouchEnabled then
   for i,b in touch do
    b.Visible=true
@@ -132,9 +116,9 @@ local function start()
  end
  end)
 end
-local activatePlay=fx.bind(play,start,false,0)
+lobby.onStart=start
 u.InputBegan:Connect(function(i,g)
- if not g and not playing and not game:GetService("GuiService").SelectedObject and (i.KeyCode==Enum.KeyCode.Return or i.KeyCode==Enum.KeyCode.ButtonA) then activatePlay() end end)
+ if not g and not playing and not game:GetService("GuiService").SelectedObject and (i.KeyCode==Enum.KeyCode.Return or i.KeyCode==Enum.KeyCode.ButtonA) and lobby.canStart() then start() end end)
 local function key(a,b)
  return (held[a] or u:IsKeyDown(Enum.KeyCode[a]) or u:IsKeyDown(Enum.KeyCode[b])) and 1 or 0
 end
@@ -343,6 +327,7 @@ arena:GetAttributeChangedSignal("MapId"):Connect(function()
  currentCfg=MapConfig.ById[arena:GetAttribute("MapId") or ""] or MapConfig.Default
  gates=currentCfg.gates
  task.defer(rebuildBoxes)
+ if playing then task.defer(applyLighting,arena,currentCfg) end
  if playing then
   mapToast.Text=currentCfg.name.."  ("..currentCfg.index.."/"..#MapConfig.Maps..")"
   fx.present(mapToast,true)
@@ -350,7 +335,10 @@ arena:GetAttributeChangedSignal("MapId"):Connect(function()
  end
 end)
 arena:GetAttributeChangedSignal("Ready"):Connect(function()
- if arena:GetAttribute("Ready") then rebuildBoxes() end
+ if arena:GetAttribute("Ready") then
+  rebuildBoxes()
+  if playing then applyLighting(arena,currentCfg) end
+ end
 end)
 local function decor(size,col,shape)
  local b=Instance.new("Part") b.Size=size b.Anchored=true b.CanCollide=false b.CanTouch=false b.CanQuery=false b.CastShadow=false
@@ -557,7 +545,7 @@ game:GetService("RunService").RenderStepped:Connect(function(dt)
  elseif i.KeyCode==Enum.KeyCode.ButtonX and i.UserInputState==Enum.UserInputState.Begin then fire=true end end end
  event:FireServer(math.clamp(t,-1,1),math.clamp(s,-1,1),fire)
  end end
- if not playing then show(dt) return end
+ if not playing then lobby.step(dt) return end
  local shakeOffset,punch=impact.step(dt)
  local down=p:GetAttribute("Down")==true
  if down and not wasDown then deathHold=.7 end
