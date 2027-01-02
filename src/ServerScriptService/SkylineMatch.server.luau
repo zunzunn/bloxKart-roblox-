@@ -24,7 +24,8 @@ local V, C = Vector3.new, CFrame.new
 local drive = require(script.Parent.SkylinePhysics)
 local racers, shots, drops = {}, {}, {}
 local rules = require(script.Parent.RooftopRules)(arena, racers, currentCfg)
-local otherItems = {"Rocket", "Mine", "Homing", "Nitro", "Cannon", "Lob", "Pulse"}
+local otherItems = table.clone(Abilities.Order)
+table.remove(otherItems, table.find(otherItems, "Shield"))
 local function rollPickup()
 	if math.random(100) <= 14 then return "Shield" end
 	return otherItems[math.random(#otherItems)]
@@ -102,6 +103,11 @@ local function spawnKart(r)
 	end
 	rules:grid(r)
 	r.shield = 0
+	r.fx = {}
+	r.fxSent = ""
+	r.trailAt = nil
+	r.tossed = nil
+	r.model:SetAttribute("Effects", "")
 	r.model:SetAttribute("Shield", false)
 	r.flight = nil
 	r.model:SetAttribute("Grounded", true)
@@ -232,10 +238,12 @@ end)
 
 local trialStart
 local reset
+local powers
 
 local function clear()
 	for b in shots do b:Destroy() end
 	table.clear(shots)
+	powers.clear()
 end
 
 -- Use the arena's solid surfaces, including after a map swap. Karts and shots are noncollidable.
@@ -244,6 +252,39 @@ shotParams.FilterType = Enum.RaycastFilterType.Include
 shotParams.FilterDescendantsInstances = {arena}
 shotParams.RespectCanCollide = true
 shotParams.IgnoreWater = true
+
+-- Takes a kart out for three seconds and credits whoever did it.
+local function knockOut(by, r, weapon, at)
+	local p, owner = r.p, by.p
+	p:SetAttribute("Killer", owner.UserId)
+	p:SetAttribute("RespawnAt", workspace:GetServerTimeNow() + 3)
+	r.dead = now + 3
+	r.model.Parent = nil
+	p:SetAttribute("Down", true)
+	if racers[owner] then
+		rules:score(by)
+		owner:SetAttribute("KO", owner:GetAttribute("KO") + 1)
+	end
+	input:FireAllClients("Elim", {
+		killer = owner.UserId, killerName = owner.DisplayName, killerSide = by.side,
+		victim = p.UserId, victimName = p.DisplayName, victimSide = r.side,
+		weapon = weapon, position = r.pos,
+	})
+	local fx = Instance.new("Explosion")
+	fx.BlastPressure = 0
+	fx.DestroyJointRadiusPercent = 0
+	fx.Position = at
+	fx.Parent = workspace
+end
+
+powers = require(script.Parent.Powers)({
+	racers = racers, arena = arena, rules = rules, params = shotParams, knockOut = knockOut,
+	now = function() return now end,
+	live = function() return active end,
+	cfg = function() return currentCfg end,
+	tell = function(p, ...) input:FireClient(p, ...) end,
+	all = function(...) input:FireAllClients(...) end,
+})
 
 local function sweepShot(start, delta, radius, launching)
 	if delta.Magnitude < .0001 then return start, false end
@@ -399,6 +440,7 @@ input.OnServerEvent:Connect(function(p, t, s, fire)
 	if w == "Shield" or w == "Nitro" then input:FireClient(p, "Power", w) end
 	if w == "Shield" then r.shield = now + 5; r.model:SetAttribute("Shield", true); return end
 	if w == "Nitro" then r.boost = 1.8; return end
+	if powers.use(r, w) then input:FireClient(p, "Power", w); return end
 	local mine = w == "Mine"
 	local arc = w == "Lob" or w == "Cannon"
 	-- Use the server chassis pose. Steering roll should not curve an arcing launch.
@@ -465,14 +507,14 @@ local function tickKart(p, r, dt)
 	end
 	if now >= r.shield and r.model:GetAttribute("Shield") then r.model:SetAttribute("Shield", false) end
 	if now - r.last > .4 then r.t = 0; r.s = 0 end
-	local cf, fell = drive(r, dt, currentCfg, now)
+	local cf, fell = powers.drive(r, function() return drive(r, dt, currentCfg, now) end)
 	if fell then
 		spawnKart(r)
 		return
 	end
 	r.model.PrimaryPart.CFrame = cf
  r.model:SetAttribute("DrivePose",cf)
-	local phase = r.air and (r.up > 0 and "Jump" or "Fall") or nil
+	local phase = r.hover and "Jump" or r.air and (r.up > 0 and "Jump" or "Fall") or nil
 	if phase ~= r.flight then
 		r.model:SetAttribute("Grounded", not r.air)
 		input:FireClient(p, "Flight", phase or "Land")
@@ -567,10 +609,10 @@ game:GetService("RunService").Heartbeat:Connect(function(dt)
 	for _, a in racers do
 		if not a.ready or a.dead then continue end
 		for _, b in racers do
-			if b.slot <= a.slot or not b.ready or b.dead or math.abs(a.pos.Y - b.pos.Y) > 3 then continue end
+			if a.dead or b.slot <= a.slot or not b.ready or b.dead or math.abs(a.pos.Y - b.pos.Y) > 3 then continue end
 			local delta = (a.pos - b.pos) * V(1, 0, 1)
 			local d = delta.Magnitude
-			if d < 5.95 then
+			if d < 5.95 and not powers.bump(a, b) then
 				local n = d > .001 and delta.Unit or Vector3.xAxis
 				local impulse = math.min(0, (a.velocity - b.velocity):Dot(n)) * .75
 				a.velocity -= n * impulse
@@ -581,6 +623,7 @@ game:GetService("RunService").Heartbeat:Connect(function(dt)
 			end
 		end
 	end
+	powers.update(dt)
 	for b, h in shots do
 		if h.guided then
 			local best, target = 110, nil
@@ -615,32 +658,13 @@ game:GetService("RunService").Heartbeat:Connect(function(dt)
 		local gone = now >= h.expires or math.max(math.abs(v.X), math.abs(v.Z)) > currentCfg.half or wallHit or (b.Name == "Mine" and blocked(v)) or v.Y < 70.0
 		if active and not gone then
 			for p, r in racers do
-				if r.ready and rules:enemy(h.r, r) and not r.dead and now >= r.safe and distance(r) < HIT_RADIUS then
+				if r.ready and rules:enemy(h.r, r) and not r.dead and not powers.ghost(r) and now >= r.safe and distance(r) < HIT_RADIUS then
 					if now < r.shield then
 						gone = true
 						if racers[h.r.p] then input:FireClient(h.r.p, "Hit", "Shield", r.pos) end
 						break
 					end
-					p:SetAttribute("Killer", h.r.p.UserId)
-					p:SetAttribute("RespawnAt", workspace:GetServerTimeNow() + 3)
-					r.dead = now + 3
-					r.model.Parent = nil
-					p:SetAttribute("Down", true)
-					local owner = h.r.p
-					if racers[owner] then
-						rules:score(h.r)
-						owner:SetAttribute("KO", owner:GetAttribute("KO") + 1)
-					end
-					input:FireAllClients("Elim", {
-						killer = owner.UserId, killerName = owner.DisplayName, killerSide = h.r.side,
-						victim = p.UserId, victimName = p.DisplayName, victimSide = r.side,
-						weapon = h.weapon, position = r.pos,
-					})
-					local fx = Instance.new("Explosion")
-					fx.BlastPressure = 0
-					fx.DestroyJointRadiusPercent = 0
-					fx.Position = v
-					fx.Parent = workspace
+					knockOut(h.r, r, h.weapon, v)
 					gone = true
 					break
 				end
@@ -650,7 +674,7 @@ game:GetService("RunService").Heartbeat:Connect(function(dt)
 			if h.gravity > 0 then
 				local radius = b.Name == "Lob" and 22 or 16
 				for _, r in racers do
-					if r.ready and not r.dead and now >= r.shield and (r == h.r or rules:enemy(h.r, r)) then
+					if r.ready and not r.dead and not powers.ghost(r) and now >= r.shield and (r == h.r or rules:enemy(h.r, r)) then
 						local d = (r.pos - v) * V(1, 0, 1)
 						if d.Magnitude < radius and clearPath(v, r.pos + V(0, 1.55, 0)) then
 							local force = 1 - d.Magnitude / radius

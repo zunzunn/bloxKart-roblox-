@@ -16,6 +16,8 @@ rayParams.IgnoreWater = true
 local TOP_SPEED, REVERSE_SPEED, NITRO_SPEED = 60, 30, 84
 local LAUNCH_ACCEL, CRUISE_ACCEL = 72, 32 -- strong off the line, easing towards top speed
 
+local HOVER_HEIGHT, SLOWED = 6.5, .5 -- Lift Off's flying height; top speed left when burned, flowered or covered in monsters
+
 local function getParams()
 	local arena = workspace:FindFirstChild("FallArena")
 	if arena and arena ~= cachedArena then
@@ -133,7 +135,7 @@ local function onPad(pos, cfg)
 end
 
 local function step(r, dt, cfg, t)
-	local grip = r.air and 0 or 1
+	local grip = r.air and not r.hover and 0 or 1
 	local gripScale = cfg.gripScale or 1.0
 	local speed = r.velocity.Magnitude
 	r.boost = math.max(0, (r.boost or 0) - dt)
@@ -147,14 +149,14 @@ local function step(r, dt, cfg, t)
 	local targetSteer = .48 + .52 * throttle
 	local current = r.coastSteer or targetSteer
 	r.coastSteer = speed <= 1 and targetSteer or current + (targetSteer - current) * (1 - math.exp(-10 * dt))
-	local turn = r.s * (reverse and -1 or 1) * rate * r.coastSteer * (r.tap > 0 and throttle > .5 and 1.34 or 1) * (r.air and .28 or 1)
+	local turn = r.s * (reverse and -1 or 1) * rate * r.coastSteer * (r.tap > 0 and throttle > .5 and 1.34 or 1) * (r.air and not r.hover and .28 or 1)
 	r.yaw -= turn * dt
 
 	local forward = CFrame.Angles(0, r.yaw, 0).LookVector
 	local along = r.velocity:Dot(forward)
 	local slip = r.velocity - forward * along
 	local braking = along * r.t < 0
-	local target = r.t * (r.t < 0 and REVERSE_SPEED or turbo and NITRO_SPEED or TOP_SPEED)
+	local target = r.t * (r.t < 0 and REVERSE_SPEED or (turbo or r.hover) and NITRO_SPEED or TOP_SPEED) * (r.slowed and SLOWED or 1)
 	local cruise = LAUNCH_ACCEL + (CRUISE_ACCEL - LAUNCH_ACCEL) * clamp(abs(along) / TOP_SPEED, 0, 1)
 	local accel = braking and 125 or r.t == 0 and 40 or turbo and 155 or cruise
 	local drive = clamp((target - along) * 3.6, -accel, accel)
@@ -191,7 +193,15 @@ local function step(r, dt, cfg, t)
 		r.yaw += ((r.aim - r.yaw + math.pi) % (2 * math.pi) - math.pi) * (1 - math.exp(-6 * dt))
 	end
 
-	if r.air then
+	if r.hover then
+		-- Float over whatever is below, staying under any deck above.
+		local height = ground and ground + HOVER_HEIGHT or r.pos.Y
+		local roof = workspace:Raycast(r.pos + V(0, 1, 0), V(0, 11, 0), getParams())
+		if roof then height = math.max(ground or r.pos.Y, math.min(height, roof.Position.Y - 4.2)) end
+		r.air = true
+		r.up = clamp((height - r.pos.Y) * 6, -24, 30)
+		r.pos += V(0, r.up * dt, 0)
+	elseif r.air then
 		r.up -= 67 * dt
 		local y = r.pos.Y + r.up * dt
 		if ground and y <= ground then

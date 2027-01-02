@@ -105,7 +105,7 @@ return function(gui,p,arena,fx)
   row.TextColor3=Color3.new(1,1,1)
   row.Text=string.format('<font color="#%s">%s</font>  <font color="#%s">%s</font>  <font color="#%s">%s</font>',
    nameColor(data.killer,data.killerSide),escape(data.killerName),
-   Abilities.Info[data.weapon] and Abilities.Info[data.weapon].color or "ffffff",string.upper(data.weapon),
+   Abilities.Info[data.weapon] and Abilities.Info[data.weapon].color or "ffffff",string.upper(Abilities.label(data.weapon)),
    nameColor(data.victim,data.victimSide),escape(data.victimName))
   Instance.new("UICorner",row).CornerRadius=UDim.new(0,9)
   local inset=Instance.new("UIPadding",row) inset.PaddingLeft=UDim.new(0,11) inset.PaddingRight=UDim.new(0,11)

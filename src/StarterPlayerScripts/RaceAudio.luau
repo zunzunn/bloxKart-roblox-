@@ -5,13 +5,14 @@ return function(p,arena,event)
  local engine,slide=Audio.loop("Engine"),Audio.loop("Slide")
  local lastLaunch=0
  local function playing() return p:GetAttribute("Playing")==true end
- event.OnClientEvent:Connect(function(kind,value)
+ event.OnClientEvent:Connect(function(kind,value,position,caster)
   if not playing() then return end
   if kind=="Launch" or kind=="Power" then
    lastLaunch=os.clock() Audio.play(value)
   elseif kind=="Impact" or kind=="Shock" then
    -- Duck a blast that lands right on top of our own launch.
    Audio.playAt("Blast",value,110,os.clock()-lastLaunch<.32 and .5 or 1,kind=="Shock" and .78 or 1)
+  elseif kind=="Cast" and caster~=p.UserId then Audio.playAt(value,position,120,.7)
   elseif kind=="Flight" then Audio.play(value)
   elseif kind=="Hit" then Audio.play(value=="Shield" and "ShieldBlock" or "HitMarker")
   elseif kind=="Elim" and value.killer==p.UserId and value.victim~=p.UserId then Audio.play("Elimination") end
@@ -19,7 +20,7 @@ return function(p,arena,event)
  -- Other drivers' weapons, heard from where they fire.
  arena.ChildAdded:Connect(function(shot)
   local owner=shot:GetAttribute("Owner")
-  if not playing() or not owner or owner==p.UserId then return end
+  if not playing() or not owner or owner==p.UserId or shot:GetAttribute("Quiet") then return end
   Audio.playAt(shot:GetAttribute("Guided") and "Homing" or shot.Name,shot.Position,120,.7)
  end)
  arena:GetAttributeChangedSignal("Voting"):Connect(function()

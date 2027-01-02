@@ -184,7 +184,7 @@ local function equip()
  faceGradient.Color=ColorSequence.new(Color3.fromHex(theme.top),Color3.fromHex(theme.bottom))
  weapon.UIStroke.Color=Color3.fromHex(theme.rim)
  caption.BackgroundColor3=Color3.fromHex(theme.bottom) captionEdge.Color=Color3.fromHex(theme.rim)
- caption.Text=equipped and string.upper(equipped) or "GET A BOX"
+ caption.Text=equipped and string.upper(Abilities.label(equipped)) or "GET A BOX"
  updateKeyHint()
  if not equipped then return end
  icons[equipped].frame.Visible=true
@@ -198,25 +198,28 @@ end)
 for _,button in touch do
  if button.Text=="FIRE" then button.InputBegan:Connect(function(i) if i.UserInputType==Enum.UserInputType.Touch then queued=true end end) end
 end
-event.OnClientEvent:Connect(function(kind,value,radius)
+event.OnClientEvent:Connect(function(kind,value,radius,tint)
  if kind=="Launch" then kick=value=="Rocket" and 1 or .4
  elseif kind=="Impact" or kind=="Shock" then
   impact.blast(value,radius and .9 or .55)
-  burst(value,"ff9628",radius and 29 or 18,26)
+  burst(value,tint or "ff9628",radius and 29 or 18,26)
   local b=Instance.new("Part")
   b.Name="Blast" b.Shape=Enum.PartType.Ball b.Material=Enum.Material.Neon
   b.Anchored=true b.CanCollide=false b.CanTouch=false b.CanQuery=false b.CastShadow=false
-  b.Position=value b.Size=Vector3.one b.Color=Color3.fromRGB(255,190,40)
+  b.Position=value b.Size=Vector3.one b.Color=Color3.fromHex(tint or "ffbe28")
   if radius then b.Shape=Enum.PartType.Cylinder b.CFrame=CFrame.new(value)*CFrame.Angles(0,0,math.pi/2) b:SetAttribute("Radius",radius) end
   b.Parent=workspace bursts[b]=0
+ elseif kind=="Warp" then burst(value,"a04dff",30,24) burst(radius,"4de6ff",30,24)
  elseif not playing then return
  elseif kind=="Hit" then impact.hit(value,radius)
  elseif kind=="Elim" then impact.eliminated(value) burst(value.position,"ffd34d",34,34)
  end
 end)
 -- Glow and trail for a shot in flight, tinted to match the ability that fired it.
-local TRAILS={Rocket={"ffb52e","ff3a0a"},Homing={"8dff5a","0a9a7c"},CannonBall={"ffd166","e07a1a"},Lob={"b6ff5c","2fa31a"},PulseBolt={"c77dff","6a1be0"}}
+local TRAILS={Rocket={"ffb52e","ff3a0a"},Homing={"8dff5a","0a9a7c"},CannonBall={"ffd166","e07a1a"},Lob={"b6ff5c","2fa31a"},PulseBolt={"c77dff","6a1be0"},
+ Carrot={"ffb04d","4fc24a"},MonsterHead={"d8ff4d","6a28c9"},BeachBall={"ffffff","35c9e6"}}
 local function dress(model)
+ if not TRAILS[model.Name] and model.Name~="Mine" then return end
  local glow=Instance.new("PointLight",model:FindFirstChild("Jet") or model:FindFirstChild("Beacon") or model.Root)
  glow.Brightness=2.5
  local colors=TRAILS[model.Name]
@@ -321,6 +324,7 @@ u.InputBegan:Connect(function(i,g)
 end)
 local info=label("",.5,.112,.294,.038,"2255ab") info.Visible=false pad(info,.05,.12)
 local pointTo=require(script.Parent:WaitForChild("ObjectiveArrow"))(gui,fx)
+local powerFX=require(script.Parent:WaitForChild("PowerFX"))(gui,p,arena)
 local rollWheels=require(script.Parent:WaitForChild("Wheels"))
 local V=Vector3.new
 local gates=currentCfg.gates
@@ -488,6 +492,7 @@ local function renderKarts(dt)
 end
 game:GetService("RunService").RenderStepped:Connect(function(dt)
  renderKarts(dt)
+ local effect,effectColor=powerFX(dt,playing)
  elapsed+=dt
  if mapToastTimer>0 then mapToastTimer-=dt if mapToastTimer<=0 then fx.present(mapToast,false) end end
  kick*=math.exp(-10*dt)
@@ -500,6 +505,10 @@ game:GetService("RunService").RenderStepped:Connect(function(dt)
  end
  for b,model in skins do
   if b.Name=="Lob" or b.Name=="Cannon" then model:PivotTo(b.CFrame*CFrame.Angles(-elapsed*9,0,0))
+  elseif b.Name=="BeachBall" then model:PivotTo(b.CFrame*CFrame.Angles(-elapsed*7,0,0))
+  elseif b.Name=="Tiki" then model:PivotTo(b.CFrame*CFrame.new(0,.35*math.sin(elapsed*2.4+b.Position.X),0)*CFrame.Angles(0,elapsed*1.4,0))
+  elseif b.Name=="MonsterHead" then model:PivotTo(b.CFrame*CFrame.Angles(0,0,.35*math.sin(elapsed*13)))
+  elseif b:GetAttribute("Quiet") and b.Name~="Carrot" then model:PivotTo(b.CFrame*CFrame.Angles(0,math.pi,0)) -- faces the karts behind
   elseif b.Name~="Mine" then model:PivotTo(b.CFrame*CFrame.Angles(0,0,elapsed*8))
   else model:PivotTo(b.CFrame) model.Beacon.Color=Color3.fromRGB(255,65+math.sin(elapsed*12)*60,40) end
  end
@@ -523,10 +532,10 @@ game:GetService("RunService").RenderStepped:Connect(function(dt)
  if playing then
  objectives(m,dt)
  local stage=m and m:GetAttribute("Drift") or 0
- fx.present(meter,stage==4)
- if stage==4 then
-  meter.Text="NITRO"
-  meter.BackgroundColor3=Color3.fromHex(colors[stage])
+ fx.present(meter,stage==4 or effect~=nil)
+ if stage==4 or effect then
+  meter.Text=effect or "NITRO"
+  meter.BackgroundColor3=Color3.fromHex(effectColor or colors[stage])
  end
  mix(m,dt)
  panel(m,dt)

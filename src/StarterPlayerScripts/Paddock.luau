@@ -267,6 +267,7 @@ return function(p,gui,cam)
  local itemPanel=group("ItemPanel",1010,478,"down")
  local itemPaper,itemInk=panel(itemPanel.frame,1010,478)
  local cells,spinning={},nil
+ local itemPage,itemPages,itemsPer=1,1,8
  for i,name in Abilities.Order do
   local info=Abilities.Info[name]
   local slot=frame(itemPaper,0,0,234,214) slot.Name=name.."Slot"
@@ -274,12 +275,23 @@ return function(p,gui,cam)
   local ink=frame(b,0,0,234,214,INK,26) local tile=frame(ink,5,5,224,204,"ffffff",22) fade(tile,info.top,info.bottom)
   local glow=frame(tile,0,0,126,126,"ffffff",63) glow.AnchorPoint=Vector2.new(.5,.5) glow.Position=PX(112,66) glow.BackgroundTransparency=.78
   local art=frame(tile,47,2,130,126) art.ZIndex=3 local _,turn=Abilities.icon(art,name,3)
-  text(tile,name:upper(),10,124,204,32,28,nil,3).ZIndex=4
+  text(tile,Abilities.label(name):upper(),10,124,204,32,28,nil,3).ZIndex=4
   local note=text(tile,info.text,12,157,200,40,17,"ffffff") note.TextWrapped=true note.ZIndex=4
   local cell={slot=slot,turn=turn,spin=0} cells[i]=cell
   bind(b,function() cell.spin=1 end,false,nil,{sound="Select"})
   cell.pop=Instance.new("UIScale",slot)
  end
+ local function showItems(step)
+  itemPage=(itemPage-1+step)%itemPages+1
+  for i,c in cells do
+   local on=math.ceil(i/itemsPer)==itemPage
+   if on and not c.slot.Visible then c.spin=1 end
+   c.slot.Visible=on
+  end
+  if screen=="items" then headingNote.Text="Page "..itemPage.." of "..itemPages end
+ end
+ local itemsBack=button(itemPanel.frame,"ItemsBack","‹",0,0,76,92,"blue",60,function() showItems(-1) end,{sound="Open",cooldown=.12})
+ local itemsNext=button(itemPanel.frame,"ItemsNext","›",0,0,76,92,"blue",60,function() showItems(1) end,{sound="Open",cooldown=.12})
 
  ---------------------------------------------------------------- help
  local helpPanel=group("HelpPanel",1010,478,"down")
@@ -344,6 +356,7 @@ return function(p,gui,cam)
   local view=SCREENS[name]
   headingTitle.Text=view.title or "" headingNote.Text=""
   if name=="garage" then headingNote.Text=Catalog.List[kartIndex].blurb end
+  if name=="items" then showItems(1-itemPage) end
   local staying={}
   for _,g in view.groups do staying[g]=true end
   for _,g in groups do if not staying[g] then slide(g,false) end end
@@ -408,8 +421,12 @@ return function(p,gui,cam)
   for _,g in {itemPanel,helpPanel} do
    g.frame.Size=PX(pw,ph) local ink=g.frame.Panel ink.Size=PX(pw,ph) ink.Paper.Size=PX(pw-12,ph-12)
   end
-  for i,c in cells do local per2=tall and 2 or 4
-   c.slot.Position=PX((tall and 10 or 11)+((i-1)%per2)*(tall and 250 or 246),(tall and 8 or 13)+math.floor((i-1)/per2)*(tall and 201 or 226))
+  itemsPer=tall and 6 or 8 itemPages=math.ceil(#cells/itemsPer) itemPage=math.min(itemPage,itemPages)
+  itemsBack.slot.Position=tall and PX(150,706) or PX(-82,193)
+  itemsNext.slot.Position=tall and PX(292,706) or PX(1016,193)
+  showItems(0)
+  for index,c in cells do local per2=tall and 2 or 4 local i=(index-1)%itemsPer+1
+   c.slot.Position=PX((tall and 10 or 11)+((i-1)%per2)*(tall and 250 or 246),(tall and 8 or 13)+math.floor((i-1)/per2)*226)
    c.slot.Size=PX(234,214) c.fit=tall and .93 or 1
   end
   for i,c in helpRows do c.row.Position=tall and PX(17,10+(i-1)*101) or PX(18+math.floor((i-1)/4)*490,22+((i-1)%4)*108) end
