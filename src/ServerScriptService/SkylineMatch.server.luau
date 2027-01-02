@@ -33,12 +33,13 @@ end
 local MAX_RACERS = 12
 local HIT_RADIUS = 5.1 -- forgiving: the kart body is roughly 2.5 wide by 4.4 long from its centre
 local PICKUP_RADIUS = 6.5
+local race -- Buggy Race, set up further down
 local active = false
 local now, finish, again = 0, 0, 0
 
 local function count()
 	local n = 0
-	for _, r in racers do if r.ready then n += 1 end end
+	for _, r in racers do if r.ready and not r.bot then n += 1 end end
 	return n
 end
 
@@ -53,6 +54,11 @@ local function attach(kart, part)
  part.CanCollide, part.CanTouch, part.Massless = false, false, true
  part.Anchored = false
  joint.Parent = part
+end
+
+-- Computer drivers are plain tables, so there is nobody to send their events to.
+local function tell(p, ...)
+	if typeof(p) == "Instance" then input:FireClient(p, ...) end
 end
 
 local function equip(r, w)
@@ -102,6 +108,7 @@ local function spawnKart(r)
 		r.yaw = a
 	end
 	rules:grid(r)
+	if currentCfg.track and r.ready then race.place(r) end
 	r.shield = 0
 	r.fx = {}
 	r.fxSent = ""
@@ -135,9 +142,9 @@ local function spawnKart(r)
  else
   r.model:PivotTo(startCF)
  end
-	r.model.Parent = r.ready and arena or r.p
+	r.model.Parent = r.ready and arena or not r.bot and r.p or nil
 	r.model:SetAttribute("Entered", r.ready == true)
-	equip(r, "Rocket")
+	equip(r, currentCfg.track and "" or "Rocket")
 	r.p:SetAttribute("Killer", 0)
 	r.p:SetAttribute("Down", false)
 end
@@ -257,8 +264,9 @@ shotParams.IgnoreWater = true
 local function knockOut(by, r, weapon, at)
 	local p, owner = r.p, by.p
 	p:SetAttribute("Killer", owner.UserId)
-	p:SetAttribute("RespawnAt", workspace:GetServerTimeNow() + 3)
-	r.dead = now + 3
+	local out = currentCfg.track and 1.8 or 3 -- a race gets you going again sooner
+	p:SetAttribute("RespawnAt", workspace:GetServerTimeNow() + out)
+	r.dead = now + out
 	r.model.Parent = nil
 	p:SetAttribute("Down", true)
 	if racers[owner] then
@@ -282,7 +290,8 @@ powers = require(script.Parent.Powers)({
 	now = function() return now end,
 	live = function() return active end,
 	cfg = function() return currentCfg end,
-	tell = function(p, ...) input:FireClient(p, ...) end,
+	tell = function(p, ...) if typeof(p) == "Instance" then input:FireClient(p, ...) end end,
+	steer = function(r) return race.steer(r) end,
 	all = function(...) input:FireAllClients(...) end,
 })
 
@@ -369,7 +378,26 @@ reset = function(index)
 	end
 end
 
-input.OnServerEvent:Connect(function(p, t, s, fire)
+local function loadMap(chosen)
+ local copy=game.ServerStorage.Maps[chosen.id]:Clone()
+ arena:SetAttribute("Ready",false)
+ clear()
+ table.clear(drops)
+ for _,child in arena:GetChildren() do
+  if not child.Name:match("^Kart_") then child:Destroy() end
+ end
+ for _,child in copy:GetChildren() do child.Parent=arena end
+ copy:Destroy()
+ currentCfg=chosen
+ rules:setMap(chosen)
+ applyLighting(arena,chosen)
+ arena:SetAttribute("MapName",chosen.name)
+ arena:SetAttribute("MapIndex",chosen.index)
+ arena:SetAttribute("MapId",chosen.id)
+ arena:SetAttribute("Ready",true)
+end
+
+local function handle(p, t, s, fire)
 	local r = racers[p]
 	if not r then return end
 	if t == "Kart" and not r.ready and typeof(s) == "string" and Catalog.ById[s] then
@@ -387,32 +415,19 @@ input.OnServerEvent:Connect(function(p, t, s, fire)
 	if t == "Play" and not r.ready then
   local chosen=typeof(s)=="string" and MapConfig.ById[s] or nil
   if count()==0 and chosen and chosen~=currentCfg then
-   local copy=game.ServerStorage.Maps[chosen.id]:Clone()
-   arena:SetAttribute("Ready",false)
-   clear()
-   table.clear(drops)
-   for _,child in arena:GetChildren() do
-    if not child.Name:match("^Kart_") then child:Destroy() end
-   end
-   for _,child in copy:GetChildren() do child.Parent=arena end
-   copy:Destroy()
-   currentCfg=chosen
-   rules:setMap(chosen)
-   applyLighting(arena,chosen)
-   arena:SetAttribute("MapName",chosen.name)
-   arena:SetAttribute("MapIndex",chosen.index)
-   arena:SetAttribute("MapId",chosen.id)
-   arena:SetAttribute("Ready",true)
+   local raced=currentCfg.track
+   loadMap(chosen)
+   if raced and not chosen.track then reset(1) end
   end
   arena:SetAttribute("MapLocked",true)
 		r.ready = true
 		rules:assign(r)
-		spawnKart(r)
+		if currentCfg.track then race.join(r) else spawnKart(r) end
 		r.model:SetAttribute("Entered", true)
 		p:SetAttribute("Playing", true)
 		return
 	end
-	if t == "Vote" and r.ready and typeof(s) == "number" and (s == 1 or s == 2 or s == 3 or s == 4) then
+	if t == "Vote" and not currentCfg.track and r.ready and typeof(s) == "number" and (s == 1 or s == 2 or s == 3 or s == 4) then
 		if again > now then
 			rules:vote(p, s)
 		elseif not active and count() == 1 and now >= (r.switch or 0) then
@@ -421,7 +436,8 @@ input.OnServerEvent:Connect(function(p, t, s, fire)
 		end
 		return
 	end
-	if again > now then return end
+	if again > now and not currentCfg.track then return end
+	if r.finish or currentCfg.track and race.frozen() then r.last = now; return end
 	if not r.ready or typeof(t) ~= "number" or typeof(s) ~= "number" or not (math.abs(t) <= 1 and math.abs(s) <= 1) then return end
 	-- Packets can bunch up in one frame. Skip duplicates, but never one that carries a shot.
 	if now - r.last < .015 and fire ~= true then return end
@@ -437,10 +453,10 @@ input.OnServerEvent:Connect(function(p, t, s, fire)
 	if fire ~= true or r.dead or now < r.fire or w == "" then return end
 	r.fire = now + .45
 	equip(r, "")
-	if w == "Shield" or w == "Nitro" then input:FireClient(p, "Power", w) end
+	if w == "Shield" or w == "Nitro" then tell(p, "Power", w) end
 	if w == "Shield" then r.shield = now + 5; r.model:SetAttribute("Shield", true); return end
 	if w == "Nitro" then r.boost = 1.8; return end
-	if powers.use(r, w) then input:FireClient(p, "Power", w); return end
+	if powers.use(r, w) then tell(p, "Power", w); return end
 	local mine = w == "Mine"
 	local arc = w == "Lob" or w == "Cannon"
 	-- Use the server chassis pose. Steering roll should not curve an arcing launch.
@@ -488,7 +504,7 @@ input.OnServerEvent:Connect(function(p, t, s, fire)
 	b:SetAttribute("Guided", w == "Homing")
 	b:SetAttribute("Owner", p.UserId)
 	b.Parent = arena
-	input:FireClient(p, "Launch", w)
+	tell(p, "Launch", w)
 	shots[b] = {
 		r = r,
 		guided = w == "Homing",
@@ -498,7 +514,9 @@ input.OnServerEvent:Connect(function(p, t, s, fire)
 		v = velocity,
 		expires = now + (mine and 18 or 2.6),
 	}
-end)
+end
+input.OnServerEvent:Connect(handle)
+
 
 local function tickKart(p, r, dt)
 	if r.dead then
@@ -507,6 +525,7 @@ local function tickKart(p, r, dt)
 	end
 	if now >= r.shield and r.model:GetAttribute("Shield") then r.model:SetAttribute("Shield", false) end
 	if now - r.last > .4 then r.t = 0; r.s = 0 end
+	if currentCfg.track then race.drive(r) end
 	local cf, fell = powers.drive(r, function() return drive(r, dt, currentCfg, now) end)
 	if fell then
 		spawnKart(r)
@@ -514,10 +533,11 @@ local function tickKart(p, r, dt)
 	end
 	r.model.PrimaryPart.CFrame = cf
  r.model:SetAttribute("DrivePose",cf)
+	if currentCfg.track then race.moved(r) end
 	local phase = r.hover and "Jump" or r.air and (r.up > 0 and "Jump" or "Fall") or nil
 	if phase ~= r.flight then
 		r.model:SetAttribute("Grounded", not r.air)
-		input:FireClient(p, "Flight", phase or "Land")
+		tell(p, "Flight", phase or "Land")
 		r.flight = phase
 	end
 	local stage = r.stage
@@ -538,11 +558,64 @@ local function tickKart(p, r, dt)
 	end
 end
 
+-- A computer driver: a table that answers to the same calls as a Player.
+local function addBot(id, name, kart)
+	local values = {}
+	local p = {UserId = id, DisplayName = name}
+	function p:SetAttribute(key, value) values[key] = value end
+	function p:GetAttribute(key) return values[key] end
+	local r = {bot = true, ready = true, p = p, slot = 100 - id, t = 0, s = 0, last = now, fire = 0, side = "Red", gates = 0, time = 0}
+	r.model = buildKart(p, kart)
+	local m = r.model
+	local face = Instance.new("Part")
+	face.Name = "Driver"
+	face.Shape = Enum.PartType.Ball
+	face.Size = Vector3.one * 2.1
+	face.Color = Color3.fromHex(({"ffd9a8", "c98a5b", "8d5a3b", "f2b98a"})[-id % 4 + 1])
+	face.Material = Enum.Material.SmoothPlastic
+	face.Anchored = true
+	face.CanCollide = false
+	face.CFrame = m:GetPivot() * C(m:GetAttribute("Head"))
+	local smile = Instance.new("Decal", face)
+	smile.Texture = "rbxasset://textures/face.png"
+	smile.Face = Enum.NormalId.Front
+	local helmet = Instance.new("Part")
+	helmet.Name = "Hat"
+	helmet.Size = V(2.5, 1.9, 2.5)
+	Instance.new("SpecialMesh", helmet).MeshType = Enum.MeshType.Sphere
+	helmet.Color = Color3.fromHSV(-id * .137 % 1, .75, 1)
+	helmet.Material = Enum.Material.SmoothPlastic
+	helmet.Anchored = true
+	helmet.CanCollide = false
+	helmet.CFrame = face.CFrame * C(0, .55, .22)
+	helmet.Parent = face
+	face.Parent = m
+	racers[p] = r
+	p:SetAttribute("Weapon", "")
+	return r
+end
+
+race = require(script.Parent.BuggyRace)({
+	racers = racers, arena = arena,
+	now = function() return now end,
+	cfg = function() return currentCfg end,
+	load = loadMap,
+	clear = function() clear(); table.clear(drops); for _, box in arena.Drops:GetChildren() do box.Transparency = 0 end end,
+	spawn = spawnKart,
+	addBot = addBot,
+	remove = function(r) racers[r.p] = nil; r.model:Destroy() end,
+	fire = function(r) handle(r.p, r.t, r.s, true) end,
+	live = function(on) active = on; rules.mode = 1; again = 0; finish = now + 1e6 end,
+})
+
 game:GetService("RunService").Heartbeat:Connect(function(dt)
 	now += dt
 	dt = math.min(dt, .05)
 	local n = count()
  if n==0 and arena:GetAttribute("MapLocked") then arena:SetAttribute("MapLocked",false) end
+	if currentCfg.track then
+		race.update(dt)
+	else
 	if n < 2 and (active or again > 0) then active = false; again = 0; reset() end
 	if n >= 2 and not active and now >= again then
 		local mode = again > 0 and rules:choose() or rules.mode
@@ -564,6 +637,7 @@ game:GetService("RunService").Heartbeat:Connect(function(dt)
 	else status = arena:GetAttribute("Result") .. "  •  Vote  " .. math.ceil(again - now) .. "s" end
 	arena:SetAttribute("Status", status)
 	if again > now then return end
+	end
 	if n == 1 and rules.mode == 4 then
 		for p, r in racers do
 			if r.ready then
@@ -661,7 +735,7 @@ game:GetService("RunService").Heartbeat:Connect(function(dt)
 				if r.ready and rules:enemy(h.r, r) and not r.dead and not powers.ghost(r) and now >= r.safe and distance(r) < HIT_RADIUS then
 					if now < r.shield then
 						gone = true
-						if racers[h.r.p] then input:FireClient(h.r.p, "Hit", "Shield", r.pos) end
+						if racers[h.r.p] then tell(h.r.p, "Hit", "Shield", r.pos) end
 						break
 					end
 					knockOut(h.r, r, h.weapon, v)
@@ -681,7 +755,7 @@ game:GetService("RunService").Heartbeat:Connect(function(dt)
 							r.velocity += (d.Magnitude > .01 and d.Unit or Vector3.xAxis) * 66 * force
 							r.air = true
 							r.up = 23 * force
-							if r ~= h.r and racers[h.r.p] then input:FireClient(h.r.p, "Hit", "Knock", r.pos) end
+							if r ~= h.r and racers[h.r.p] then tell(h.r.p, "Hit", "Knock", r.pos) end
 						end
 					end
 				end

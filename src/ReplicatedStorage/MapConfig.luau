@@ -176,5 +176,14 @@ local reef={
 starts(reef,{{139.5,70,0,math.pi/2},{-139.5,70,0,-math.pi/2},{69.75,70,-120.8,math.pi-.52},{-69.75,70,120.8,-1.05},{-69.75,70,-120.8,math.pi+.52},{69.75,70,120.8,1.05}})
 route(reef,{{0,-31},{108,-27},{108,0},{108,27},{0,31},{-108,27},{-108,0},{-108,-27}})
 local maps={arena,volcano,skyport,reef}
-local byId={} for _,map in maps do byId[map.id]=map end
-return {Maps=maps,ById=byId,Default=arena}
+-- Buggy Race tracks. Their road lives in Tracks; these entries only carry what every map needs.
+local function buggy(index,id,name,tag,lighting)
+ return {id=id,name=name,tag=tag,index=index,track=id,half=500,floorY=70.76,hazardY=40,lighting=lighting,
+  spawns={},headings={},gates={},pads={},vents={},platforms={},ramps={},pits={},drops={},movingBridges={},crownPos=V(0,71,0)}
+end
+local tracks={
+ buggy(1,"CoconutCove","Coconut Cove","COCONUT COVE",{ClockTime=13.2,Brightness=2.2,Ambient="93A9B8",OutdoorAmbient="BFD8E6",AtmosphereDensity=.18,CCSaturation=.14,CCContrast=.05,CCTint="FFFCF2"}),
+ buggy(2,"LostTempleRush","Lost Temple Rush","LOST TEMPLE",{ClockTime=16.9,Brightness=2.1,Ambient="9A8C92",OutdoorAmbient="D2B49C",AtmosphereDensity=.2,CCSaturation=.1,CCContrast=.06,CCTint="FFEFD8"}),
+}
+local byId={} for _,map in maps do byId[map.id]=map end for _,map in tracks do byId[map.id]=map end
+return {Maps=maps,Tracks=tracks,ById=byId,Default=arena}

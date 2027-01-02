@@ -16,10 +16,11 @@ return function(ctx)
  local function give(r,name,seconds) r.fx[name]=math.max(r.fx[name] or 0,ctx.now()+seconds) end
  local function look(r) return CFrame.Angles(0,r.yaw,0).LookVector end
  local function later(r,delay,fn) table.insert(jobs,{r=r,at=ctx.now()+delay,fn=fn}) end
- function powers.ghost(r) return has(r,"Ghost") end
+ -- Karts that have finished a race can no longer be hit either.
+ function powers.ghost(r) return r.finish~=nil or has(r,"Ghost") end
 
  local function rival(by,r)
-  return ctx.live() and r.ready and not r.dead and ctx.now()>=r.safe and rules:enemy(by,r) and not has(r,"Ghost")
+  return ctx.live() and r.ready and not r.dead and ctx.now()>=r.safe and rules:enemy(by,r) and not powers.ghost(r)
  end
  local function notify(by,kind,r)
   if (r.noted or 0)>ctx.now() then return end
@@ -145,11 +146,13 @@ return function(ctx)
   end
  end
  local function progress(r)
+  if ctx.cfg().track then return r.dist or 0 end
   local gates=ctx.cfg().gates
   return r.gates*1000-(r.pos-gates[r.gates%8+1]).Magnitude
  end
  function use.Warp(r)
-  local race=rules.mode==4
+  local buggy=ctx.cfg().track~=nil
+  local race=rules.mode==4 or buggy
   local best,target=math.huge,nil
   for _,o in racers do
    if rival(r,o) then
@@ -162,9 +165,9 @@ return function(ctx)
   local from=r.pos
   if target then
    if not lands(r,target) then return end
-   for _,key in {"pos","yaw","velocity","up","air"} do r[key],target[key]=target[key],r[key] end
+   for _,key in {"pos","yaw","velocity","up","air","dist","ts","tp","lane","laneT"} do r[key],target[key]=target[key],r[key] end
    -- Race places swap too, otherwise the gates in between would be missed.
-   if race then
+   if race and not buggy then
     r.gates,target.gates=target.gates,r.gates
     r.p:SetAttribute("Gates",r.gates) target.p:SetAttribute("Gates",target.gates)
    end
@@ -199,6 +202,7 @@ return function(ctx)
   return workspace:Raycast(r.pos+dir*13+V(0,6,0),V(0,-18,0),params)~=nil
  end
  local function autopilot(r)
+  if ctx.cfg().track then r.boost=math.max(r.boost,.1) return ctx.steer(r) end
   local gates=ctx.cfg().gates
   if rules.mode==4 then r.autoGate=r.gates%8+1
   elseif not r.autoGate then
@@ -252,7 +256,7 @@ return function(ctx)
  end
  -- Two karts bumping. Returns true when they should pass through each other.
  function powers.bump(a,b)
-  if has(a,"Ghost") or has(b,"Ghost") then return true end
+  if powers.ghost(a) or powers.ghost(b) then return true end
   for _,pair in {{a,b},{b,a}} do
    local by,r=pair[1],pair[2]
    if has(by,"Derby") and not by.dead and lands(by,r) then

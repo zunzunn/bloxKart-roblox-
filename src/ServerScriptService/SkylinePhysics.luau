@@ -1,6 +1,7 @@
 -- Real-geometry raycast chassis: collides ONLY where actual solid map parts exist!
 -- Drive freely under ramps, arches, and bridges; drive smoothly up/down every ramp and layer.
 local MapConfig = require(game.ReplicatedStorage.MapConfig)
+local Tracks = require(game.ReplicatedStorage.Tracks)
 local V, abs, clamp = Vector3.new, math.abs, math.clamp
 local radius = 3.15
 local X, Z = Vector3.xAxis, Vector3.zAxis
@@ -51,6 +52,7 @@ local RAIL_PROBES = {
 }
 
 local function collide(r, cfg)
+	if cfg.track then return Tracks.collide(Tracks[cfg.track], r, contact) end
 	-- Outer stadium boundary safety clamp
 	local limit = (cfg.half or 210) - radius
 	if abs(r.pos.X) > limit then contact(r, -math.sign(r.pos.X) * X, abs(r.pos.X) - limit) end
@@ -124,6 +126,11 @@ local function groundAt(pos, cfg, _t)
 	return nil, nil, 0
 end
 
+local function floorUnder(r, cfg, t)
+	if cfg.track then return Tracks.ground(Tracks[cfg.track], r) end
+	return groundAt(r.pos, cfg, t)
+end
+
 local function onPad(pos, cfg)
 	for _, pd in cfg.pads or {} do
 		local baseY = pd.baseY or 70.0
@@ -156,7 +163,7 @@ local function step(r, dt, cfg, t)
 	local along = r.velocity:Dot(forward)
 	local slip = r.velocity - forward * along
 	local braking = along * r.t < 0
-	local target = r.t * (r.t < 0 and REVERSE_SPEED or (turbo or r.hover) and NITRO_SPEED or TOP_SPEED) * (r.slowed and SLOWED or 1)
+	local target = r.t * (r.t < 0 and REVERSE_SPEED or (turbo or r.hover) and NITRO_SPEED or TOP_SPEED) * (r.slowed and SLOWED or 1) * (cfg.track and r.pace or 1)
 	local cruise = LAUNCH_ACCEL + (CRUISE_ACCEL - LAUNCH_ACCEL) * clamp(abs(along) / TOP_SPEED, 0, 1)
 	local accel = braking and 125 or r.t == 0 and 40 or turbo and 155 or cruise
 	local drive = clamp((target - along) * 3.6, -accel, accel)
@@ -164,12 +171,12 @@ local function step(r, dt, cfg, t)
 	r.velocity += forward * drive * grip * dt - slip * (1 - math.exp(-latGrip * dt))
 	if r.velocity.Magnitude > NITRO_SPEED then r.velocity = r.velocity.Unit * NITRO_SPEED end
 
-	local oldGround, oldDir, oldH = groundAt(r.pos, cfg, t)
+	local oldGround, oldDir, oldH = floorUnder(r, cfg, t)
 	r.pos += r.velocity * dt
 	collide(r, cfg)
 	r.speed = r.velocity:Dot(forward)
 
-	local ground, dir = groundAt(r.pos, cfg, t)
+	local ground, dir = floorUnder(r, cfg, t)
 	local pad = onPad(r.pos, cfg)
 	if not r.air and pad and not r.onPad and speed > 10 then
 		r.air = true
@@ -229,6 +236,6 @@ return function(r, dt, cfg, t)
 	for i = 1, steps do step(r, dt / steps, cfg, t) end
 	-- 0 none, 1 drifting, 4 nitro
 	r.stage = r.boost > 0 and 4 or r.sliding and 1 or 0
-	local fell = r.pos.Y < (cfg.hazardY or 55)
+	local fell = r.pos.Y < (cfg.hazardY or 55) or cfg.track ~= nil and Tracks.fell(Tracks[cfg.track], r)
 	return CFrame.new(r.pos) * CFrame.Angles(0, r.yaw, 0) * CFrame.Angles(r.pitch, 0, r.roll), fell
 end

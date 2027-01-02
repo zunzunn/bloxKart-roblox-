@@ -1,4 +1,4 @@
-return function(gui,p,arena,fx)
+return function(gui,p,arena,fx,race)
  local StarterGui=game:GetService("StarterGui")
  local UserInputService=game:GetService("UserInputService")
  -- Disable Roblox's default dark Tab PlayerList so our custom blue card replaces it
@@ -123,12 +123,14 @@ return function(gui,p,arena,fx)
   badge.BackgroundColor3=hex(down and "e65160" or shield and "00aab8" or "1689ed")
   local state=arena:GetAttribute("Status") or ""
   seconds.Text=state:match("(%d+)s$") or "Practice"
+  local racing=(arena:GetAttribute("Race") or "")~=""
+  if racing then local t=race.time() seconds.Text=string.format("%d:%02d",math.floor(t/60),math.floor(t%60)) end
   seconds.TextSize=seconds.Text=="Practice" and 15 or 20
   local voting=arena:GetAttribute("Voting")
   -- While voting, sit just above the list of modes so the result stays readable.
   local h=gui.AbsoluteSize.Y
   watching.Position=px(gui.AbsoluteSize.X*.5-160*screenScale,voting and h*.2625-46*screenScale or h*.26)
-  fx.present(watching,down or voting==true,scales[watching],rest)
+  fx.present(watching,down and not racing or voting==true,scales[watching],rest)
   if down then
    local killer=game.Players:GetPlayerByUserId(p:GetAttribute("Killer") or 0)
    notice.Text="Watching "..(killer and killer.DisplayName or "arena").."   •   "..math.max(0,math.ceil((p:GetAttribute("RespawnAt") or 0)-workspace:GetServerTimeNow()))
@@ -140,10 +142,13 @@ return function(gui,p,arena,fx)
   for _,q in game.Players:GetPlayers() do
    if q:GetAttribute("Playing") then table.insert(entries,{q,q:GetAttribute(stat) or 0}) end
   end
-  table.sort(entries,function(a,b) if a[2]==b[2] then return a[1].UserId<b[1].UserId end return a[2]>b[2] end)
+  if racing then
+   entries={}
+   for i,row in race.order() do entries[i]={{UserId=row[1],DisplayName=row[2]},i,"Lap "..row[3]} end
+  else table.sort(entries,function(a,b) if a[2]==b[2] then return a[1].UserId<b[1].UserId end return a[2]>b[2] end) end
   entryCount=#entries
   local my=1
-  for i,row in entries do if row[1]==p then my=i end end
+  for i,row in entries do if row[1].UserId==p.UserId then my=i end end
   position.Text=my..(({"st","nd","rd"})[my] or "th").." / "..math.max(1,#entries)
   local showCount=math.min(#entries,MAX_ROWS)
   board.Size=px(222,6+29*showCount)
@@ -154,9 +159,9 @@ return function(gui,p,arena,fx)
    row[1].Visible=entry~=nil
    if entry then
     row[1].Position=px(3,3+(i-1)*29)
-    local own=entry[1]==p
+    local own=entry[1].UserId==p.UserId
     row[1].BackgroundTransparency=own and .58 or .96
-    row[2].Text=tostring(i) row[3].Text=entry[1].DisplayName row[4].Text=tostring(entry[2])
+    row[2].Text=tostring(i) row[3].Text=entry[1].DisplayName row[4].Text=entry[3] and entry[3]:sub(5) or tostring(entry[2])
     row[3].TextColor3=hex(own and "ffed22" or "ffffff") row[4].TextColor3=row[3].TextColor3
    end
   end

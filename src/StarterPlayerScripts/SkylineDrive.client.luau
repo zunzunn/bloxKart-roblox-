@@ -78,7 +78,8 @@ local fx=require(script.Parent:WaitForChild("InterfaceFX"))
 local lobby=require(script.Parent:WaitForChild("Paddock"))(p,gui,cam)
 local applyLighting=require(rs:WaitForChild("MapLighting"))
 local mix=require(script.Parent:WaitForChild("RaceAudio"))(p,arena,event)
-local panel=require(script.Parent.RaceOverlay)(gui,p,arena,fx)
+local race=require(script.Parent:WaitForChild("RaceHUD"))(gui,p,arena,fx)
+local panel=require(script.Parent.RaceOverlay)(gui,p,arena,fx,race)
 local impact=require(script.Parent:WaitForChild("ImpactFX"))(gui,p,arena,fx)
 local Audio=require(script.Parent:WaitForChild("AudioManager"))
 local burst,showTools=require(script.Parent.KartParticles)(arena,gui,fx)
@@ -104,7 +105,7 @@ local function start()
  event:FireServer("Kart",choice.kart) event:FireServer("Paint",choice.paint)
  event:FireServer("Play",choice.map)
  local mode=choice.mode
- if mode~=1 and not arena:GetAttribute("MapLocked") then event:FireServer("Vote",mode) end
+ if choice.kind~="buggy" and mode~=1 and not arena:GetAttribute("MapLocked") then event:FireServer("Vote",mode) end
  showTools()
  if u.TouchEnabled then
   for i,b in touch do
@@ -334,7 +335,7 @@ arena:GetAttributeChangedSignal("MapId"):Connect(function()
  task.defer(rebuildBoxes)
  if playing then task.defer(applyLighting,arena,currentCfg) end
  if playing then
-  mapToast.Text=currentCfg.name.."  ("..currentCfg.index.."/"..#MapConfig.Maps..")"
+  mapToast.Text=currentCfg.name.."  ("..currentCfg.index.."/"..#(currentCfg.track and MapConfig.Tracks or MapConfig.Maps)..")"
   fx.present(mapToast,true)
   mapToastTimer=2.2
  end
@@ -393,7 +394,7 @@ local function objectives(m,dt)
  ring.Parent=race and workspace or nil
  for _,post in posts do post.Parent=ring.Parent end
  crown.Parent=king and workspace or nil
- fx.present(info,not voting and mode~="Free-for-all")
+ fx.present(info,not voting and mode~="Free-for-all" and mode~="Buggy Race")
  if race then
   local n=p:GetAttribute("Gates") or 0
   local i=n%8+1 target=gates[i]
@@ -539,6 +540,7 @@ game:GetService("RunService").RenderStepped:Connect(function(dt)
  end
  mix(m,dt)
  panel(m,dt)
+ race.step(dt,true)
  fx.present(weapon,not p:GetAttribute("Down"))
  spin*=math.exp(-6*dt)
  if equipped then icons[equipped].turn(spin*math.pi*2+(game:GetService("GuiService").ReducedMotionEnabled and 0 or .22*math.sin(elapsed*1.9))) end
@@ -560,10 +562,10 @@ game:GetService("RunService").RenderStepped:Connect(function(dt)
  if not playing then lobby.step(dt) return end
  local shakeOffset,punch=impact.step(dt)
  local down=p:GetAttribute("Down")==true
- if down and not wasDown then deathHold=.7 end
+ if down and not wasDown then deathHold=currentCfg.track and 9 or .7 end -- a race never cuts away from your own kart
  wasDown=down
  local serial=m and m:GetAttribute("SpawnSerial")
- if serial and spawnSerial and serial~=spawnSerial then impact.respawned() last=nil end
+ if serial and spawnSerial and serial~=spawnSerial then impact.respawned() last=nil focusPos=nil end
  spawnSerial=serial or spawnSerial
  -- Stay on the explosion for a beat before cutting to the winner.
  if down and deathHold>0 and last then
@@ -582,7 +584,7 @@ game:GetService("RunService").RenderStepped:Connect(function(dt)
  if playing then
  local dir=(cf.LookVector*Vector3.new(1,0,1)).Unit
  local goal=CFrame.lookAt(pos-dir*18+Vector3.new(0,10.6,0),pos+dir*12)
- if not last or (pos-focusPos).Magnitude>22 then
+ if not last or not focusPos or (pos-focusPos).Magnitude>22 then
   last=goal
  else
   -- Translate immediately with the chassis, ease only the chase angle.

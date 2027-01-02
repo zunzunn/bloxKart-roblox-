@@ -60,14 +60,6 @@ return function(player,cam)
    disc(parent,radius*step[1],radius*.3,at-V(0,2.6+radius*(.1+(i-1)*.2),0),i%2==1 and rock or "a86a3c")
   end
  end
- local function tree(parent,at,size,leaf)
-  local m=group(parent,"Tree",at)
-  part(m,V(3.4,1,1)*size,C(at+V(0,1.5*size,0))*UP,"9a5b34",TUBE)
-  ball(m,4.4*size,at+V(0,4.3*size,0),leaf) ball(m,3.2*size,at+V(1.5,3.7,.5)*size,leaf) ball(m,3*size,at+V(-1.4,4.1,-.3)*size,leaf)
-  ball(m,2.7*size,at+V(.2,6.1,0)*size,leaf)
-  local phase=random:NextNumber(0,6)
-  table.insert(movers,function(t) m:PivotTo(C(at)*A(.035*math.sin(t*1.3+phase),0,.045*math.sin(t*1.7+phase))) end)
- end
  local function cloud(parent,at,size,drift)
   local m=group(parent,"Cloud",at)
   for _,b in {{0,0,0,9},{6,-.6,1,7},{-6.4,-.8,.4,6.6},{2.6,2.7,-.6,6.6},{-3,2,.6,6},{10.4,-1.6,0,4.4},{-10.6,-1.8,0,4.2}} do
@@ -76,84 +68,56 @@ return function(player,cam)
   local phase=random:NextNumber(0,6)
   table.insert(movers,function(t) m:PivotTo(C(at+V(drift*math.sin(t*.06+phase),1.2*math.sin(t*.5+phase),0))) end)
  end
- local function balloon(parent,at,a,b,size)
-  local m=group(parent,"Balloon",at)
-  ball(m,12*size,at+V(0,10,0)*size,a)
-  for _,y in {7.2,10,12.8} do
-   local r=math.sqrt(36-(y-10)^2)+.12 disc(m,r*size,1.3*size,at+V(0,y,0)*size,b)
+ ---------------------------------------------------------------- home: the lobby model made in Blender
+ local SIZE=1.8 -- makes its turntable fit a full-size kart
+ local FLOOR=.82*SIZE
+ local home=rs:WaitForChild("LobbyModel"):Clone() home.Name="Home"
+ do
+  local pieces={}
+  for _,o in home:GetDescendants() do if o:IsA("BasePart") then pieces[o.Name]=o end end
+  -- The model's own origin is the middle of its turntable, and its front faces the camera once turned round.
+  local ground=pieces.Grass_Ground_Base.Position
+  home.WorldPivot=C(ground+V(0,.6,-10)) home:ScaleTo(SIZE) home:PivotTo(C(HOME)*A(0,math.pi,0)) home.Parent=world
+  local function unit(prefix)
+   local m=Instance.new("Model") m.Name=prefix
+   for name,o in pieces do if name:sub(1,#prefix)==prefix then o.Parent=m end end
+   local box=m:GetBoundingBox() m.WorldPivot=C(box.Position) m.Parent=home
+   return m,C(box.Position)
   end
-  part(m,V(2.6,2.2,2.6)*size,C(at),"b5713d") part(m,V(3,.5,3)*size,C(at+V(0,1.1,0)*size),"ffd24a")
-  for x=-1,1,2 do for z=-1,1,2 do part(m,V(.14,4.6,.14)*size,C(at+V(x*1.1,3,z*1.1)*size),"5b3a28") end end
-  local phase=random:NextNumber(0,6)
-  table.insert(movers,function(t) m:PivotTo(C(at+V(5*math.sin(t*.11+phase),2.4*math.sin(t*.45+phase),0))*A(0,t*.12,.03*math.sin(t*.6))) end)
+  for i,name in {"QBox_Left_","QBox_Right_"} do
+   local glow=pieces[name.."ShadowGlow"] local m,at=unit(name) glow.Parent=home
+   table.insert(movers,function(t) m:PivotTo(at*C(0,.5+.45*math.sin(t*2+i*2),0)*A(0,.35*math.sin(t*.9+i),0)) end)
+  end
+  for i,name in {"Balloon_Left","Balloon_Right"} do
+   local m,at=unit(name)
+   table.insert(movers,function(t) m:PivotTo(at*C(2.4*math.sin(t*.17+i),1.3*math.sin(t*.5+i*2),0)*A(0,t*.12,0)) end)
+  end
+  for i=1,4 do
+   local m,at=unit("Cloud_"..i)
+   for _,o in m:GetChildren() do o.CastShadow=false end
+   table.insert(movers,function(t) m:PivotTo(at*C(3*math.sin(t*.09+i*1.7),.5*math.sin(t*.4+i),0)) end)
+  end
+  local isle,isleAt=unit("Island_")
+  table.insert(movers,function(t) isle:PivotTo(isleAt*C(0,.9*math.sin(t*.5),0)) end)
+  for i,name in {"Tree_Left_Hero","Tree_Left_Back","Tree_Right_Hero","Tree_Right_Autumn"} do
+   local m=unit(name) local base=pieces[name.."_Trunk"] local at=C(base.Position-V(0,base.Size.Y/2,0)) m.WorldPivot=at
+   table.insert(movers,function(t) m:PivotTo(at*A(.02*math.sin(t*1.3+i),0,.026*math.sin(t*1.7+i))) end)
+  end
+  local sun=unit("TT_Sunburst") sun.WorldPivot=C(HOME)
+  table.insert(movers,function(t) sun:PivotTo(C(HOME)*A(0,t*.25,0)) end)
  end
-
- ---------------------------------------------------------------- home island
- local home=group(world,"Home",HOME)
- island(home,HOME,36,"7fdc52","5cbf3c","c98a55")
- -- Road through the middle with candy-striped kerbs.
- part(home,V(74,.3,15),C(HOME+V(0,.06,0)),"5a6484")
- for side=-1,1,2 do for i=-9,8 do
-  part(home,V(3.9,.7,1.3),C(HOME+V(i*4+2,.25,side*7.9)),i%2==0 and "ff4d5e" or "ffffff")
- end end
- for i=-4,4 do if math.abs(i)>1 then part(home,V(4,.34,.7),C(HOME+V(i*7.4,.08,0)),"ffe680") end end
- -- Turntable
- disc(home,7.6,.9,HOME+V(0,.3,0),"27408f") disc(home,7.1,.3,HOME+V(0,.75,0),"ffcf3f") disc(home,6.5,.34,HOME+V(0,.78,0),"ffffff")
- local wheelTop=group(home,"Turntable",HOME)
- for i=0,7 do
-  local w=part(wheelTop,V(.12,1.9,4.6),C(HOME+V(0,.93+i%2*.04,0))*A(0,i*math.pi/4,0)*C(0,0,-3.3),i%2==0 and "4fc3ff" or "8fe0ff") w.Size=V(2.2,.12,4.4)
- end
- disc(home,2.2,.2,HOME+V(0,.99,0),"ffffff")
- table.insert(movers,function(t) wheelTop:PivotTo(C(HOME)*A(0,t*.25,0)) end)
- local FLOOR=1.05
- -- Start arch behind the kart
- local arch=group(home,"Arch",HOME+V(0,0,-19))
- for x=-1,1,2 do
-  for k=0,4 do disc(arch,1.9,3,HOME+V(x*15,1.5+k*3,-19),k%2==0 and "ff4d5e" or "ffffff") end
-  ball(arch,5,HOME+V(x*15,16.6,-19),"ffcf3f")
- end
- part(arch,V(31,5.2,1.6),C(HOME+V(0,13.3,-19)),"27408f")
- for i=0,15 do for j=0,1 do if (i+j)%2==0 then part(arch,V(1.85,1.85,.2),C(HOME+V(-13.9+i*1.85,14.2-j*1.85,-18.1)),"ffffff") end end end
- -- Hills, trees, tires and flags
- for _,h in {{-26,-20,17,"62c93f"},{25,-22,19,"58bd3a"},{-4,-31,15,"6fd349"},{31,-6,9,"6fd349"}} do ball(home,h[3],HOME+V(h[1],-h[3]*.18,h[2]),h[4]) end
- for _,q in {{-22,-9,1.15,"3fb84f"},{-29,-2,.85,"ffa23f"},{24,-10,1.2,"37ad5b"},{29,6,.8,"ff86b8"},{-27,11,.8,"ff86b8"},{19,-16,.9,"ffa23f"},{-17,-17,.9,"37ad5b"}} do
-  tree(home,HOME+V(q[1],-.1,q[2]),q[3],q[4])
- end
- for _,q in {{-16,12},{18,12}} do for k=0,2 do
-  disc(home,1.9,1.3,HOME+V(q[1],.7+k*1.35,q[2]),k%2==0 and "2c3048" or "ffffff") disc(home,1,1.34,HOME+V(q[1],.72+k*1.35,q[2]),"14172a")
- end end
- for i,q in {{-33,7},{33,-1}} do
-  local base=HOME+V(q[1],0,q[2])
-  disc(home,.35,12,base+V(0,6,0),"ffffff") ball(home,1.3,base+V(0,12.3,0),"ffcf3f")
-  local flag=group(home,"Flag",base) local strips={}
-  for k=1,5 do strips[k]=part(flag,V(1.3,3.6,.25),C(base),i==1 and "ff4d5e" or "3da9ff") end
-  table.insert(movers,function(t) for k,s in strips do s.CFrame=C(base+V(k*1.22-.3,9.7+.1*k*math.sin(t*4-k),.2*k*math.sin(t*5-k*.9))) end end)
- end
- local box=rs:WaitForChild("AbilityBox")
- for i,q in {{-12.5,-9},{13,-9.5}} do
-  local b=box:Clone() b:ScaleTo(box:GetScale()*.95) b.Parent=home
-  for _,o in b:GetDescendants() do if o:IsA("BasePart") then o.Anchored=true end end
-  table.insert(movers,function(t) b:PivotTo(C(HOME+V(q[1],4.6+.7*math.sin(t*2+i*2),q[2]))*A(.12*math.sin(t*1.4),t*.9+i,0)) end)
- end
- for _,q in {{-95,-18,-120,16},{110,10,-150,19},{20,-34,-175,22}} do
-  local at=HOME+V(q[1],q[2],q[3]) local far=group(world,"Islet",at)
-  island(far,at,q[4],"8fe35f","5cbf3c","c98a55")
-  tree(far,at+V(-q[4]*.4,0,2),1.3,"37ad5b") tree(far,at+V(q[4]*.35,0,-2),1.6,"3fb84f")
-  ball(far,q[4]*.7,at+V(0,-1,-q[4]*.45),"62c93f")
-  table.insert(movers,function(t) far:PivotTo(C(at+V(0,1.8*math.sin(t*.5+q[1]),0))) end)
- end
- balloon(world,HOME+V(-62,26,-85),"ff5a6e","ffe14d",1.25) balloon(world,HOME+V(66,34,-110),"4fb7ff","ffffff",1.5) balloon(world,HOME+V(-120,48,-190),"9b6bff","ffb7e4",1.6)
- for _,q in {{-52,5,-66,1.5},{58,-4,-74,1.7},{0,44,-165,2.6},{-120,20,-175,2.8},{135,45,-195,3},{-58,-26,-20,1.9},{62,-28,-14,2},{5,-44,-90,3},{-150,-30,-130,3.2},{150,-26,-120,3}} do
+ for _,q in {{-52,5,-106,1.5},{0,54,-165,2.6},{-120,30,-175,2.8},{135,45,-195,3},{-150,-30,-130,3.2},{150,-26,-120,3}} do
   cloud(world,HOME+V(q[1],q[2],q[3]),q[4],7)
  end
 
  ---------------------------------------------------------------- map carousel
  local minis=rs:WaitForChild("MapModels")
  local MapConfig=require(rs:WaitForChild("MapConfig"))
- local total=#MapConfig.Maps
- local BASE={FallArena={"ffd9ec","ff7fb6"},VolcanoArena={"5b3550","8a3a3a"},SkyportHangar={"cfe3f7","6aa5e8"},CandyReef={"ffe9b0","35bccb"}}
+ local all=table.clone(MapConfig.Maps) for _,cfg in MapConfig.Tracks do table.insert(all,cfg) end -- arenas, then buggy tracks
+ local total=#all
+ local BASE={FallArena={"ffd9ec","ff7fb6"},VolcanoArena={"5b3550","8a3a3a"},SkyportHangar={"cfe3f7","6aa5e8"},CandyReef={"ffe9b0","35bccb"},CoconutCove={"ffe2a0","1bb9cc"},LostTempleRush={"8fce62","2f7f4a"}}
  local spots={}
- for i,cfg in MapConfig.Maps do
+ for i,cfg in all do
   local m=group(world,"Map_"..cfg.id,V())
   local colors=BASE[cfg.id] or {"8fe35f","5cbf3c"}
   island(m,V(0,-.4,0),25,colors[1],colors[2],"c98a55")
@@ -245,7 +209,7 @@ return function(player,cam)
 
  ---------------------------------------------------------------- camera
  local SHOTS={
-  home={eye=HOME+V(0,7.6,23),aim=HOME+V(0,4.6,0),lens=42,tall=1.62},
+  home={eye=HOME+V(0,8.2,26),aim=HOME+V(0,5.4,0),lens=42,tall=1.62},
   garage={eye=HOME+V(0,6.4,20.5),aim=HOME+V(0,1.7,0),lens=42,tall=1.5},
   maps={eye=MAPS+V(0,27,RING+62),aim=MAPS+V(0,-15,RING),lens=42,tall=1.5},
   panel={eye=HOME+V(13,21,32),aim=HOME+V(0,1,0),lens=40,tall=1.3},

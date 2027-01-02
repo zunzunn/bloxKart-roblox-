@@ -23,7 +23,7 @@ return function(p,gui,cam)
   sun={"ffe14d","ff9a1f","c65a08"},blue={"62ccff","2385f5","1452b4"},pink={"ff8fc4","f5408f","b01f63"},
   green={"a5ec5a","39b54a","1f7d35"},purple={"bb96ff","7b4ff0","4c2cab"},white={"ffffff","dbe8ff","93a9d6"},red={"ff8b82","f0353f","a81a2c"},
  }
- local choice={map=MapConfig.Default.id,mode=1,kart=Catalog.Default,paint=1}
+ local choice={kind="arena",map=MapConfig.Default.id,mode=1,kart=Catalog.Default,paint=1}
  local lobby={choice=choice}
 
  local root=Instance.new("Frame",gui) root.Name="Paddock" root.Size=U(1,1) root.BackgroundTransparency=1
@@ -136,15 +136,21 @@ return function(p,gui,cam)
   menuButtons[i]=b
  end
 
- local start=group("Start",340,242,"right")
- local ticket=button(start.frame,"Ticket",nil,0,0,340,112,"blue",24,function() show("maps") end)
+ local start=group("Start",340,354,"right")
+ local chooseKind
+ local buggy=button(start.frame,"Buggy",nil,0,0,340,106,"pink",24,function() chooseKind("buggy") show("maps") end)
+ local buggyTitle=text(buggy.button,"BUGGY RACE",18,9,252,46,40,"ffe14d",4) buggyTitle.TextXAlignment=Enum.TextXAlignment.Left
+ local buggyNote=text(buggy.button,"",18,58,250,26,20,"ffffff",2.4) buggyNote.TextXAlignment=Enum.TextXAlignment.Left
+ local buggyGo=text(buggy.button,"›",278,4,46,76,66,"ffffff",3.5)
+ for _,t in {buggyTitle,buggyNote,buggyGo} do t.ZIndex=buggy.button.ZIndex+1 end
+ local ticket=button(start.frame,"Ticket",nil,0,112,340,112,"blue",24,function() chooseKind("arena") show("maps") end)
  local ticketTag=text(ticket.button,"MAP",18,9,200,21,18,"ffffff",2) ticketTag.TextXAlignment=Enum.TextXAlignment.Left
  local ticketName=text(ticket.button,"",18,27,250,38,32,nil,3) ticketName.TextXAlignment=Enum.TextXAlignment.Left
  local ticketMode=text(ticket.button,"",18,65,250,24,20,"fff3a0",2) ticketMode.TextXAlignment=Enum.TextXAlignment.Left
  local ticketGo=text(ticket.button,"›",278,6,46,78,66,"ffffff",3.5)
  for _,t in {ticketTag,ticketName,ticketMode,ticketGo} do t.ZIndex=ticket.button.ZIndex+1 end
  local function begin() if lobby.onStart and not departing then lobby.onStart() end end
- local play=button(start.frame,"Play","PLAY!",0,122,340,120,"sun",64,begin)
+ local play=button(start.frame,"Play","PLAY!",0,234,340,120,"sun",64,begin)
 
  local plate=group("Kart",430,76,"down")
  local kartName
@@ -227,33 +233,47 @@ return function(p,gui,cam)
 
  ---------------------------------------------------------------- maps and modes
  local MODES={{"Free-for-all","Most knockouts wins"},{"Team Battle","Red against Blue"},{"Crown Chase","Hold the crown longest"},{"Combat Race","Three laps with items"}}
- local BLURB={FallArena="Bouncy castle, three floors",VolcanoArena="Hot rocks and high bridges",SkyportHangar="Jump pad up to the walkway",CandyReef="Sunken ship and candy coral"}
+ local BLURB={FallArena="Bouncy castle, three floors",VolcanoArena="Hot rocks and high bridges",SkyportHangar="Jump pad up to the walkway",CandyReef="Sunken ship and candy coral",CoconutCove="Beach, waterfall cave and a broken bridge",LostTempleRush="Jungle ruins, temple hall and a lava jump"}
  local mapCard=group("MapInfo",640,250,"down")
  local mapName=text(mapCard.frame,"",0,0,640,54,50,"ffffff",5)
  local mapNote=text(mapCard.frame,"",0,54,640,26,23,"fff3a0",3)
  local modeRow=frame(mapCard.frame,0,90,640,62) modeRow.Name="Modes"
  local modeButtons={}
  local mapIndex=1
+ local remembered={arena=1,buggy=1}
+ local function list() return choice.kind=="buggy" and MapConfig.Tracks or MapConfig.Maps end
  local function sync()
   local locked=arena:GetAttribute("MapLocked")==true
   if locked then choice.map=arena:GetAttribute("MapId") or choice.map end
   local cfg=MapConfig.ById[choice.map] or MapConfig.Default
-  ticketTag.Text=locked and "MATCH RUNNING" or "MAP"
-  ticketName.Text=cfg.name
-  ticketMode.Text=locked and (arena:GetAttribute("Mode") or "") or MODES[choice.mode][1]
-  ticketGo.Visible=not locked
-  play.caption.Text=locked and "JOIN!" or "PLAY!"
+  if locked then choice.kind=cfg.track and "buggy" or "arena" end
+  local racing=choice.kind=="buggy"
+  -- The card you picked last is bright and is what PLAY starts; the other one is dimmed.
+  buggy.theme(racing and "pink" or "purple") ticket.theme(racing and "purple" or "blue")
+  buggyNote.Text=racing and (locked and "RACE RUNNING" or cfg.name) or "3 laps, 8 racers"
+  local field=racing and MapConfig.Maps[remembered.arena] or cfg
+  ticketTag.Text=locked and not racing and "MATCH RUNNING" or "MAP"
+  ticketName.Text=field.name
+  ticketMode.Text=locked and not racing and (arena:GetAttribute("Mode") or "") or MODES[choice.mode][1]
+  ticketGo.Visible=not locked buggyGo.Visible=not locked
+  play.caption.Text=locked and "JOIN!" or racing and "RACE!" or "PLAY!"
   mapName.Text=cfg.name mapNote.Text=BLURB[cfg.id] or ""
   for i,b in modeButtons do b.theme(i==choice.mode and "sun" or "purple") end
  end
  local function pickMap(i,quiet)
-  mapIndex=(i-1)%#MapConfig.Maps+1
-  choice.map=MapConfig.Maps[mapIndex].id
-  stage.setMap(mapIndex,quiet) sync()
+  mapIndex=(i-1)%#list()+1 remembered[choice.kind]=mapIndex
+  choice.map=list()[mapIndex].id
+  stage.setMap(choice.kind=="buggy" and #MapConfig.Maps+mapIndex or mapIndex,quiet) sync()
   if not quiet then
    local s=mapName:FindFirstChild("Pop") or Instance.new("UIScale",mapName) s.Name="Pop" s.Scale=.7
    tween(s,.45,{Scale=1},Style.Back)
   end
+ end
+ function chooseKind(kind)
+  if arena:GetAttribute("MapLocked") then return end
+  choice.kind=kind pickMap(remembered[kind],true)
+  modeRow.Visible=kind~="buggy"
+  if kind=="buggy" then headingNote.Text="3 laps, 8 racers, all items" end
  end
  for i,mode in MODES do
   modeButtons[i]=button(modeRow,"Mode"..i,mode[1],0,0,152,62,"purple",21,function() choice.mode=i sync() mapNote.Text=mode[2] end,{sound="Select"})
@@ -303,10 +323,9 @@ return function(p,gui,cam)
   {"FIRE",touch and "Tap your item card" or "Space. Gamepad: X","red"},
   {"BOXES","Drive through a ? box to get an item","sun"},
   {"ROUNDS","Two drivers start a 3 minute round, then everyone votes","green"},
-  {"FREE-FOR-ALL","Get the most knockouts","purple"},
-  {"TEAM BATTLE","Score knockouts for Red or Blue","purple"},
+  {"BATTLES","Free-for-all or Red against Blue. Most knockouts wins","purple"},
   {"CROWN CHASE","Hold the crown the longest","purple"},
-  {"COMBAT RACE","Follow the arrow through the gates, three laps","purple"},
+  {"BUGGY RACE","Three laps against 7 rivals. First over the line wins","pink"},
  } do
   local row=frame(helpPaper,0,0,472,94,INK,24) row.Name="Row"..i
   local inner=frame(row,4,4,464,86,"ffffff",21)
@@ -350,13 +369,14 @@ return function(p,gui,cam)
  end
  function show(name)
   if departing or screen==name then return end
-  if name=="maps" and arena:GetAttribute("MapLocked") then fx.deny(ticket.button) return end
+  if name=="maps" and arena:GetAttribute("MapLocked") then fx.deny((choice.kind=="buggy" and buggy or ticket).button) return end
   local first=screen==nil
   screen=name
   local view=SCREENS[name]
   headingTitle.Text=view.title or "" headingNote.Text=""
   if name=="garage" then headingNote.Text=Catalog.List[kartIndex].blurb end
   if name=="items" then showItems(1-itemPage) end
+  if name=="maps" and choice.kind=="buggy" then headingTitle.Text="BUGGY RACE" headingNote.Text="3 laps, 8 racers, all items" end
   local staying={}
   for _,g in view.groups do staying[g]=true end
   for _,g in groups do if not staying[g] then slide(g,false) end end
@@ -436,7 +456,7 @@ return function(p,gui,cam)
    rest(chip,1,0,1,0,-10,8,.72)
    rest(menu,.5,1,.5,1,0,-14)
    rest(start,.5,1,.5,1,0,-14-94*u)
-   rest(plate,.5,1,.5,1,0,-14-350*u)
+   rest(plate,.5,1,.5,1,0,-14-462*u)
    rest(back,0,0,0,0,10,top+2,.8)
    rest(heading,.5,0,.5,0,56*u,top+2,.72)
    rest(tray,.5,1,.5,1,0,-18)
