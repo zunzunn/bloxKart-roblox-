@@ -29,7 +29,7 @@ return function(ctx)
   local side=0
   if race.state=="Countdown" or not r.dist then
    local i=r.grid or FIELD
-   r.dist=-16*(1+math.floor((i-1)/2)) side=i%2==1 and 7 or -7
+   r.dist=-16*(1+math.floor((i-1)/2)) side=i%2==1 and 12 or -12
   end
   local s=r.dist%t.length
   if s>t.jump-4 and s<t.land+10 then s=t.land+10 end
@@ -84,7 +84,7 @@ return function(ctx)
   local t=track()
   if not r.ts then return 1,0 end
   local speed=r.velocity.Magnitude
-  local side=r.bot and 15*math.sin(r.ts/170+(r.line or 0)) or 0
+  local side=r.bot and 30*math.sin(r.ts/170+(r.line or 0)) or 0
   if r.bot and not r.plan then
    for _,c in t.cuts do
     if r.ts>c.from-110 and r.ts<c.from-90 and r.asked~=c then r.asked=c if random:NextNumber()<.35 then r.plan=c end end

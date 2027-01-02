@@ -129,6 +129,13 @@ return function(player,cam)
   cloud(world,MAPS+V(q[1],q[2],q[3]),q[4],5)
  end
  local chosen,turn=1,spring(0,6.5)
+ -- The carousel shows either the arenas or the buggy tracks, never both.
+ local first,count=1,#MapConfig.Maps
+ local function showKind(buggy)
+  first=buggy and #MapConfig.Maps+1 or 1 count=buggy and #MapConfig.Tracks or #MapConfig.Maps
+  for i,spot in spots do spot.model.Parent=i>=first and i<first+count and world or nil end
+ end
+ showKind(false)
  local spinning=0
 
  ---------------------------------------------------------------- kart
@@ -202,8 +209,12 @@ return function(player,cam)
  function stage.face(angle) heading.goal=math.rad(angle) end
  function stage.setMap(i,quiet)
   -- Always rotate the short way round.
-  local step=(i-chosen+total/2)%total-total/2
-  turn.goal-=step*2*math.pi/total chosen=i
+  if (i>#MapConfig.Maps)~=(first>1) then
+   showKind(i>#MapConfig.Maps)
+   chosen=i turn.goal=-(i-first)*2*math.pi/count turn.value=turn.goal turn.velocity=0 return
+  end
+  local step=(i-chosen+count/2)%count-count/2
+  turn.goal-=step*2*math.pi/count chosen=i
   if quiet then turn.value=turn.goal end
  end
 
@@ -283,8 +294,9 @@ return function(player,cam)
   -- Carousel
   local ring=turn.step(dt)
   if shot=="maps" then spinning+=dt end
-  for i,spot in spots do
-   local angle=ring+(i-1)*2*math.pi/total
+  for i=first,first+count-1 do
+   local spot=spots[i]
+   local angle=ring+(i-first)*2*math.pi/count
    spot.lift.goal=i==chosen and 1 or 0
    local lift=spot.lift.step(dt)
    local bob=calm and 0 or 1.1*math.sin(time*1.1+i*1.7)

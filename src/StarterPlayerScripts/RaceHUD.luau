@@ -44,7 +44,7 @@ return function(gui,p,arena,fx)
   local n=90
   for i=1,n do
    local a,b=Tracks.at(t,(i-1)/n*t.length)*flat,Tracks.at(t,i/n*t.length)*flat
-   stroke(a,b,10,INK,1) stroke(a,b,6,"ffffff",3)
+   stroke(a,b,13,INK,1) stroke(a,b,9,"ffffff",3)
   end
   local a=Tracks.at(t,0)*flat stroke(a-Vector3.new(0,0,30),a+Vector3.new(0,0,30),4,"ff4d5e",4)
  end

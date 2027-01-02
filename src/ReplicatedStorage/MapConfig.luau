@@ -178,7 +178,7 @@ route(reef,{{0,-31},{108,-27},{108,0},{108,27},{0,31},{-108,27},{-108,0},{-108,-
 local maps={arena,volcano,skyport,reef}
 -- Buggy Race tracks. Their road lives in Tracks; these entries only carry what every map needs.
 local function buggy(index,id,name,tag,lighting)
- return {id=id,name=name,tag=tag,index=index,track=id,half=500,floorY=70.76,hazardY=40,lighting=lighting,
+ return {id=id,name=name,tag=tag,index=index,track=id,half=545,floorY=70.76,hazardY=40,lighting=lighting,
   spawns={},headings={},gates={},pads={},vents={},platforms={},ramps={},pits={},drops={},movingBridges={},crownPos=V(0,71,0)}
 end
 local tracks={
