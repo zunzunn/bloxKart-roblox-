@@ -9,7 +9,8 @@ local hex=Color3.fromHex
 local HOME=V(0,2400,0)        -- far above every arena
 local MAPS=HOME+V(0,70,420)   -- centre of the map carousel, behind the home camera
 local RING=62                 -- carousel radius
-local LOOK={ClockTime=14.2,Brightness=2.5,Ambient="A7B6DA",OutdoorAmbient="D9E6FF",AtmosphereDensity=.24,AtmosphereHaze=0,AtmosphereColor="BFE6FF",AtmosphereDecay="8FD0FF",CCSaturation=.2,CCContrast=.06,CCTint="FFFDF6"}
+-- Kept soft on purpose: brighter light bleaches pale karts, so they stop matching their Blender colours.
+local LOOK={ClockTime=14.2,Brightness=1.25,Ambient="7A86A6",OutdoorAmbient="939EB8",AtmosphereDensity=.24,AtmosphereHaze=0,AtmosphereColor="BFE6FF",AtmosphereDecay="8FD0FF",CCSaturation=.14,CCContrast=.06,CCTint="FFFDF6"}
 
 -- Critically damped spring: smooth starts and stops at any frame rate.
 local function spring(value,speed)
