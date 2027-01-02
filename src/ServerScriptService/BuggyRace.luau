@@ -6,6 +6,7 @@ local V=Vector3.new
 local FIELD=8                   -- karts on the grid
 local COUNTDOWN,RESULTS=5,12
 local GRACE=30                  -- seconds the others get once the first person finishes
+local WATCH=45                  -- longest the computer drivers race on while the people who finished watch
 local PI=math.pi
 local DRIVERS={{"Sandy","CrabBuggy"},{"Coco","SharkFinRacer"},{"Turbo Tim","HotRod"},{"Mango","RubberDuckie"},{"Zippy","RetroF1"},{"Pebbles","MonsterTrucklet"},{"Waffles","PizzaDelivery"},{"Comet","JetTurbine"},{"Biscuit","ShoppingCart"},{"Nori","MiniSubmarine"}}
 local FORWARD={Rocket=true,Homing=true,Cannon=true,Lob=true,Pulse=true,CarrotCannon=true,MonsterHead=true,Warp=true}
@@ -15,6 +16,7 @@ return function(ctx)
  local racers,arena=ctx.racers,ctx.arena
  local race={state=nil}
  local goAt,ends,publish,places=0,nil,0,0
+ local watching=false -- every person has finished and only computer drivers are still racing
  local random=Random.new()
  local function track() return ctx.cfg().track and Tracks[ctx.cfg().track] end
  local function set(state) race.state=state arena:SetAttribute("Race",state or "") end
@@ -54,10 +56,10 @@ return function(ctx)
   for _,r in field() do if extra>0 and r.bot then ctx.remove(r) extra-=1 end end
   fill()
   local list=field() random:Shuffle(list)
-  places=0 ends=nil goAt=ctx.now()+COUNTDOWN
+  places=0 ends=nil watching=false goAt=ctx.now()+COUNTDOWN
   set("Countdown") arena:SetAttribute("GoAt",workspace:GetServerTimeNow()+COUNTDOWN)
   for i,r in list do
-   r.grid=i r.dist=nil r.finish=nil r.place=nil r.pace=1 r.dead=nil
+   r.grid=i r.dist=nil r.finish=nil r.skip=nil r.place=nil r.pace=1 r.dead=nil
    r.p:SetAttribute("KO",0) r.p:SetAttribute("Lap",1) r.p:SetAttribute("Finish",0)
    ctx.spawn(r)
   end
@@ -69,7 +71,7 @@ return function(ctx)
   if not race.state or race.state=="Countdown" or humans()<=1 then race.begin() return end
   local last
   for _,o in racers do if o.bot and not o.finish and (not last or o.dist<last.dist) then last=o end end
-  r.dist=last and last.dist or 0 r.pace=1 r.finish=nil r.place=nil
+  r.dist=last and last.dist or 0 r.pace=1 r.finish=nil r.skip=nil r.place=nil
   r.p:SetAttribute("Lap",math.max(1,math.floor(r.dist/track().length)+1)) r.p:SetAttribute("Finish",0)
   if last and #field()>FIELD then ctx.remove(last) end
   ctx.spawn(r)
@@ -162,8 +164,16 @@ return function(ctx)
   local now=ctx.now()
   if race.state=="Countdown" and now>=goAt then set("Racing") ctx.live(true) end
   if race.state=="Racing" then
-   local left=false for _,r in racers do if r.ready and not r.bot and not r.finish then left=true end end
-   if not left and (not ends or ends>now+3) then ends=now+3 end
+   local people,anyone,stay=false,false,false
+   for _,r in racers do
+    if r.ready then
+     if not r.finish then anyone=true if not r.bot then people=true end end
+     if not r.bot and not r.skip then stay=true end
+    end
+   end
+   if people then watching=false
+   elseif not watching then watching=true ends=now+WATCH end
+   if not anyone then ends=math.min(ends,now+3) elseif not people and not stay then ends=now end
    if ends and now>=ends then ctx.live(false) ctx.clear() ends=now+RESULTS set("Results") arena:SetAttribute("NextAt",workspace:GetServerTimeNow()+RESULTS) end
   elseif race.state=="Results" and now>=ends then
    -- The next race is on the other track.

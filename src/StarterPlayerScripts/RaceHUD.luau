@@ -70,6 +70,21 @@ return function(gui,p,arena,fx)
   local function cell(name,x,w,align) local t=text(f,name,"",24,"ffffff",2.5) t.Position=PX(x,0) t.Size=PX(w,40) t.TextXAlignment=align return t end
   rows[i]={f,cell("Place",14,60,Enum.TextXAlignment.Left),cell("Driver",80,280,Enum.TextXAlignment.Left),cell("Time",360,146,Enum.TextXAlignment.Right)}
  end
+ -- Watching the others after you finish, bottom middle.
+ local bar,scale4=holder("Watch",440,124,.5,1,0,-16) bar.Visible=false
+ local plate=Instance.new("Frame",bar) plate.Name="Plate" plate.Position=PX(70,0) plate.Size=PX(300,66) plate.BackgroundColor3=hex("2385f5") plate.BorderSizePixel=0 corner(plate,20)
+ local plateEdge=Instance.new("UIStroke",plate) plateEdge.Color=hex(INK) plateEdge.Thickness=4
+ local who=text(plate,"Driver","",29,"ffffff",3) who.Position=PX(8,5) who.Size=PX(284,32) who.TextTruncate=Enum.TextTruncate.AtEnd
+ local where=text(plate,"Where","",19,"ffe14d",2.5) where.Position=PX(8,37) where.Size=PX(284,22)
+ local function button(name,str,x,y,w,h,color,size)
+  local b=Instance.new("TextButton",bar) b.Name=name b.AnchorPoint=Vector2.new(.5,.5) b.Position=PX(x,y) b.Size=PX(w,h)
+  b.BackgroundColor3=hex(color) b.BorderSizePixel=0 b.Font=Enum.Font.FredokaOne b.Text=str b.TextSize=size b.TextColor3=hex("ffffff") corner(b,16)
+  local s=Instance.new("UIStroke",b) s.Color=hex(INK) s.Thickness=4 s.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+  return b
+ end
+ local before=button("Previous","<",32,33,58,58,"ff9a1f",34)
+ local after=button("Next",">",408,33,58,58,"ff9a1f",34)
+ local skip=button("Skip","SEE RESULTS",220,99,190,48,"35b44a",22)
  local function layout()
   local w,h=gui.AbsoluteSize.X,gui.AbsoluteSize.Y
   local s=math.clamp(math.min(w/1080,h/620),.55,1.45)
@@ -77,6 +92,7 @@ return function(gui,p,arena,fx)
   call.TextSize=math.clamp(130*s,60,170) wrong.TextSize=54*s
   -- Touch steering sits in the bottom left corner, so the place moves above it.
   local touch=game:GetService("UserInputService").TouchEnabled
+  scale4.Scale=math.min(s,(w-16)/440) bar.Position=UDim2.new(.5,0,1,w<650 and -210*s or -16)
   corner1.Position=UDim2.new(0,18,1,touch and -h*.32 or -58*s)
   mapFrame.AnchorPoint=Vector2.new(touch and 1 or 0,touch and 0 or .5)
   mapFrame.Position=touch and UDim2.new(1,-16,0,64) or UDim2.new(0,20,.5,-20*s)
@@ -101,6 +117,49 @@ return function(gui,p,arena,fx)
   end
  end
  arena:GetAttributeChangedSignal("Order"):Connect(read) read()
+ -- Spectating: starts shortly after you finish and lasts until the results. Follows whoever is still racing.
+ local target,moveOn,finishedAt,skipped
+ local function rowOf(id) for i,row in order do if row[1]==id then return row,i end end end
+ local function leader() for _,row in order do if row[4]==0 and row[1]~=p.UserId then return row[1] end end end
+ function hud.watched() return target end
+ local function cycle(by)
+  if not target or #order<2 then return end
+  local _,i=rowOf(target) i=i or 1
+  repeat i=(i-1+by)%#order+1 until order[i][1]~=p.UserId
+  target=order[i][1] moveOn=nil
+ end
+ local function leave()
+  if not target or skipped then return end
+  skipped=true game.ReplicatedStorage.KartInput:FireServer("Skip")
+ end
+ fx.bind(before,function() cycle(-1) end) fx.bind(after,function() cycle(1) end) fx.bind(skip,leave)
+ game:GetService("UserInputService").InputBegan:Connect(function(i,g)
+  if g or not target then return end
+  local k=i.KeyCode
+  if k==Enum.KeyCode.Left or k==Enum.KeyCode.A or k==Enum.KeyCode.ButtonL1 then cycle(-1)
+  elseif k==Enum.KeyCode.Right or k==Enum.KeyCode.D or k==Enum.KeyCode.ButtonR1 then cycle(1)
+  elseif k==Enum.KeyCode.Return or k==Enum.KeyCode.ButtonB then leave() end
+ end)
+ local function spectate(on)
+  if not on then target=nil finishedAt=nil skipped=nil moveOn=nil
+  else
+   finishedAt=finishedAt or os.clock()
+   if os.clock()-finishedAt>2 then
+    local row=target and rowOf(target)
+    if not row then target=leader() moveOn=nil
+    elseif row[4]>0 and leader() then
+     -- This one is home: enjoy it for a moment, then follow the next kart still racing.
+     moveOn=moveOn or os.clock()+2
+     if os.clock()>moveOn then target=leader() moveOn=nil end
+    else moveOn=nil end
+   end
+  end
+  fx.present(bar,target~=nil,scale4,function() return math.min(math.clamp(math.min(gui.AbsoluteSize.X/1080,gui.AbsoluteSize.Y/620),.55,1.45),(gui.AbsoluteSize.X-16)/440) end)
+  if not target then return end
+  local row,i=rowOf(target)
+  if row then who.Text=row[2] where.Text=i..nth(i).."  •  "..(row[4]>0 and "Finished "..clockText(row[4]) or "Lap "..row[3].."/"..Tracks.Laps) end
+  skip.Text=skipped and "WAITING..." or "SEE RESULTS"
+ end
  function hud.time()
   local state=arena:GetAttribute("Race")
   if state=="Countdown" then return 0 end
@@ -111,7 +170,7 @@ return function(gui,p,arena,fx)
   local state=arena:GetAttribute("Race") or ""
   local on=playing and state~=""
   root.Visible=on
-  if not on then wasState=state return false end
+  if not on then wasState=state spectate(false) return false end
   local t=Tracks[arena:GetAttribute("MapId") or ""]
   if t then draw(t) end
   local now=workspace:GetServerTimeNow()
@@ -130,7 +189,8 @@ return function(gui,p,arena,fx)
    local c=hex(({"ffe14d","dfe8ff","ffa45c"})[mine] or "ffffff") big.TextColor3=c small.TextColor3=c
   end
   local n=p:GetAttribute("Lap") or 1
-  lap.Text="LAP "..n.."/"..Tracks.Laps
+  lap.Text=done>0 and "FINISHED" or "LAP "..n.."/"..Tracks.Laps
+  spectate(done>0 and state=="Racing")
   if n~=shownLap and state=="Racing" and done==0 then
    if n>(shownLap or 1) then shout(n==Tracks.Laps and "FINAL LAP!" or "LAP "..n,n==Tracks.Laps and "ff9a3d" or "ffffff",.62) Audio.play("Reward",.7) end
    shownLap=n
@@ -152,7 +212,7 @@ return function(gui,p,arena,fx)
      d.BackgroundColor3=me and hex("ffb21b") or Color3.fromHSV(tonumber(id)*.137%1,.75,1)
      local s=Instance.new("UIStroke",d) s.Color=hex(INK) s.Thickness=2 dots[id]=d
     end
-    local at=kart:GetAttribute("DrivePose").Position d.Position=spot(at.X,at.Z) seen[id]=true
+    local at=kart:GetAttribute("DrivePose").Position d.Size=tonumber(id)==p.UserId and PX(17,17) or tonumber(id)==target and PX(19,19) or PX(11,11) d.Position=spot(at.X,at.Z) seen[id]=true
    end
   end
   for id,d in dots do if not seen[id] then d:Destroy() dots[id]=nil end end

@@ -436,6 +436,7 @@ local function handle(p, t, s, fire)
 		end
 		return
 	end
+	if t == "Skip" then if r.finish then r.skip = true end return end -- done watching the rest of a buggy race
 	if again > now and not currentCfg.track then return end
 	if r.finish or currentCfg.track and race.frozen() then r.last = now; return end
 	if not r.ready or typeof(t) ~= "number" or typeof(s) ~= "number" or not (math.abs(t) <= 1 and math.abs(s) <= 1) then return end

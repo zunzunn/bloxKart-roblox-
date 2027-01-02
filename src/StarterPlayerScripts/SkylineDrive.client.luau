@@ -533,7 +533,8 @@ game:GetService("RunService").RenderStepped:Connect(function(dt)
  if playing then
  objectives(m,dt)
  local stage=m and m:GetAttribute("Drift") or 0
- fx.present(meter,stage==4 or effect~=nil)
+ local watching=race.watched()
+ fx.present(meter,not watching and (stage==4 or effect~=nil))
  if stage==4 or effect then
   meter.Text=effect or "NITRO"
   meter.BackgroundColor3=Color3.fromHex(effectColor or colors[stage])
@@ -541,7 +542,8 @@ game:GetService("RunService").RenderStepped:Connect(function(dt)
  mix(m,dt)
  panel(m,dt)
  race.step(dt,true)
- fx.present(weapon,not p:GetAttribute("Down"))
+ fx.present(weapon,not watching and not p:GetAttribute("Down"))
+ for _,b in touch do b.Parent.Visible=not watching end
  spin*=math.exp(-6*dt)
  if equipped then icons[equipped].turn(spin*math.pi*2+(game:GetService("GuiService").ReducedMotionEnabled and 0 or .22*math.sin(elapsed*1.9))) end
  timer+=dt
@@ -561,7 +563,8 @@ game:GetService("RunService").RenderStepped:Connect(function(dt)
  end end
  if not playing then lobby.step(dt) return end
  local shakeOffset,punch=impact.step(dt)
- local down=p:GetAttribute("Down")==true
+ local watched=race.watched()
+ local down=p:GetAttribute("Down")==true and not watched
  if down and not wasDown then deathHold=currentCfg.track and 9 or .7 end -- a race never cuts away from your own kart
  wasDown=down
  local serial=m and m:GetAttribute("SpawnSerial")
@@ -572,10 +575,11 @@ game:GetService("RunService").RenderStepped:Connect(function(dt)
   deathHold-=dt
   cam.CFrame=last*shakeOffset return
  end
- local target=down and p:GetAttribute("Killer") or p.UserId
+ local target=watched or down and p:GetAttribute("Killer") or p.UserId
  if target~=previous then previous=target last=nil end
  if target~=p.UserId then
   m=arena:FindFirstChild("Kart_"..tostring(target))
+ if watched and not m then return end -- knocked out: hold the view until it is back
   if not m then cam.CFrame=CFrame.lookAt(Vector3.new(0,149,87),Vector3.new(0,71,0)) return end
  end
  if not m or not m.PrimaryPart then return end

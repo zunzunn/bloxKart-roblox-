@@ -109,7 +109,7 @@ return function(gui,p,arena,fx,race)
  end)
  local elapsed=0
  local function update(m,dt)
-  UserInputService.MouseIconEnabled=mouseUnlocked
+  UserInputService.MouseIconEnabled=mouseUnlocked or race.watched()~=nil
   if not opened then
    opened=true board.Visible=false rank.Visible=true timer.Visible=true health.Visible=true ctrlHint.Visible=true
    for i,f in {rank,health,timer} do
