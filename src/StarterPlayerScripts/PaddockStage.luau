@@ -31,6 +31,7 @@ return function(player,cam)
  local Catalog=require(rs:WaitForChild("KartCatalog"))
  local Liveries=require(rs:WaitForChild("Liveries"))
  local applyLighting=require(rs:WaitForChild("MapLighting"))
+ local rollWheels=require(script.Parent:WaitForChild("Wheels"))
  -- Only one menu scene may exist: a leftover one would show a second kart in the same spot.
  for _,old in workspace:GetChildren() do if old.Name=="MenuStage" then old:Destroy() end end
  local world=Instance.new("Folder") world.Name="MenuStage"
@@ -188,6 +189,7 @@ return function(player,cam)
  local waiting,waited,steady,loaded=true,0,0,false
  local heading=spring(math.rad(150),9)
  local launch
+ local ran=0 -- studs driven so far in the launch run-up
  local puffs=Instance.new("Attachment",workspace.Terrain) puffs.WorldPosition=HOME+V(0,FLOOR+.3,0)
  local function emitter(name,texture,color,size,speed,life,gravity)
   local e=Instance.new("ParticleEmitter",puffs) e.Name=name e.Enabled=false e.Texture=texture
@@ -307,8 +309,8 @@ return function(player,cam)
    local run=launch<.22 and -4*launch or -0.88+95*(launch-.22)^2
    pose=C(HOME+V(0,FLOOR+.77,0))*A(0,yaw,0)*C(0,0,-run)*A(launch<.22 and -.06 or .1,0,0)
    dust:Emit(1)
-  end
-  kart:PivotTo(pose)
+   kart:PivotTo(pose) rollWheels(kart,run-ran) ran=run
+  else kart:PivotTo(pose) end
   if head then
    head.CFrame=pose*headRest*C(0,calm and 0 or .06*math.sin(time*2.6)+wobble*.25,0)*A(.04*math.sin(idle*2),.22*math.sin(idle*1.28)+px*.3,.03*math.sin(idle*1.7))
    for o,offset in extras do o.CFrame=head.CFrame*offset end

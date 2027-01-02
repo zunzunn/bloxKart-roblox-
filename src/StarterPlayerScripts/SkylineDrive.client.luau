@@ -321,6 +321,7 @@ u.InputBegan:Connect(function(i,g)
 end)
 local info=label("",.5,.112,.294,.038,"2255ab") info.Visible=false pad(info,.05,.12)
 local pointTo=require(script.Parent:WaitForChild("ObjectiveArrow"))(gui,fx)
+local rollWheels=require(script.Parent:WaitForChild("Wheels"))
 local V=Vector3.new
 local gates=currentCfg.gates
 arena:GetAttributeChangedSignal("MapId"):Connect(function()
@@ -477,8 +478,10 @@ local function renderKarts(dt)
     state={cf=goal,serial=serial}
     poses[kart]=state
    end
+   local from=state.cf.Position
    state.cf=state.cf:Lerp(goal,1-math.exp(-32*dt))
    kart.PrimaryPart.CFrame=state.cf
+   if (from-cam.CFrame.Position).Magnitude<260 then rollWheels(kart,(state.cf.Position-from):Dot(state.cf.LookVector)) end
    updateShield(kart)
   end
  end

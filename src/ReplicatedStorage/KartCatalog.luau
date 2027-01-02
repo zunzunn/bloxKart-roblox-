@@ -1,6 +1,7 @@
 -- Every kart a player can pick. Karts differ in looks only: they all drive the same.
 -- To add one, put its model in ReplicatedStorage.KartModels (front towards -Z, "Chassis" as PrimaryPart,
 -- Head / Jet / Rack attributes for the driver, exhaust and item positions) and list it here.
+-- Its wheels only roll if their parts have the attributes described in Wheels.
 local Karts={
  {id="Classic",name="Blox Racer",blurb="The original!"},
  {id="MonsterTruck",name="Monster Truck",blurb="Big wheels, big grin"},
