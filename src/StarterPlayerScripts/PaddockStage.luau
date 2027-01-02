@@ -30,6 +30,8 @@ return function(player,cam)
  local Catalog=require(rs:WaitForChild("KartCatalog"))
  local Liveries=require(rs:WaitForChild("Liveries"))
  local applyLighting=require(rs:WaitForChild("MapLighting"))
+ -- Only one menu scene may exist: a leftover one would show a second kart in the same spot.
+ for _,old in workspace:GetChildren() do if old.Name=="MenuStage" then old:Destroy() end end
  local world=Instance.new("Folder") world.Name="MenuStage"
  local random=Random.new(7)
  local calm=GuiService.ReducedMotionEnabled
@@ -184,7 +186,6 @@ return function(player,cam)
  -- The first drop waits until the kart, its driver and a steady frame rate are all there.
  local waiting,waited,steady,loaded=true,0,0,false
  local heading=spring(math.rad(150),9)
- local leaving -- the previous kart, shrinking away
  local launch
  local puffs=Instance.new("Attachment",workspace.Terrain) puffs.WorldPosition=HOME+V(0,FLOOR+.3,0)
  local function emitter(name,texture,color,size,speed,life,gravity)
@@ -215,10 +216,7 @@ return function(player,cam)
  local stage={}
  function stage.setKart(id,quiet)
   if id==kartId then return end
-  if kart then
-   if leaving then leaving.model:Destroy() end
-   leaving={model=kart,age=0,at=kart:GetPivot()}
-  end
+  if kart then kart:Destroy() dust:Emit(14) end -- the old kart goes in a puff before the new one drops
   kartId=id head=nil
   kart=Catalog.create(id) kart.Name="MenuKart"
   for _,o in kart:GetDescendants() do if o:IsA("BasePart") then o.Anchored=true end end
@@ -313,14 +311,6 @@ return function(player,cam)
   if head then
    head.CFrame=pose*headRest*C(0,calm and 0 or .06*math.sin(time*2.6)+wobble*.25,0)*A(.04*math.sin(idle*2),.22*math.sin(idle*1.28)+px*.3,.03*math.sin(idle*1.7))
    for o,offset in extras do o.CFrame=head.CFrame*offset end
-  end
-  if leaving then
-   leaving.age+=dt*5.5
-   if leaving.age>=1 then leaving.model:Destroy() leaving=nil
-   else
-    leaving.model:ScaleTo(math.max(.05,1-leaving.age^2))
-    leaving.model:PivotTo(leaving.at*C(0,-.6*leaving.age,0)*A(0,leaving.age*5,0))
-   end
   end
 
   -- Carousel

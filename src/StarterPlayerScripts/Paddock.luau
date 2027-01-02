@@ -169,9 +169,32 @@ return function(p,gui,cam)
  local cards={}
  for i,entry in Catalog.List do
   local b=button(tray.frame,"Kart_"..entry.id,nil,0,0,156,132,"white",18,function() pickKart(i) end,{sound="Select"})
-  kartIcon(b.button,entry.id,10,2,136,96).ZIndex=b.button.ZIndex+1
+  b.id=entry.id -- its picture is made the first time its page is shown
   local t=text(b.button,entry.name,10,94,136,23,19,INK) t.ZIndex=b.button.ZIndex+2
   cards[i]=b
+ end
+ local perPage=5
+ local function turnPage(step)
+  local pages=math.ceil(#cards/perPage)
+  pickKart(((math.ceil(kartIndex/perPage)-1+step)%pages)*perPage+1)
+ end
+ local pageBack=button(tray.frame,"PageBack","‹",0,0,76,96,"blue",58,function() turnPage(-1) end,{sound="Open",cooldown=.12})
+ local pageNext=button(tray.frame,"PageNext","›",0,0,76,96,"blue",58,function() turnPage(1) end,{sound="Open",cooldown=.12})
+ local pageNote=text(tray.frame,"",0,0,120,26,22,"ffffff",3) pageNote.Name="Page"
+ local shownPage
+ local function showPage()
+  local page=math.ceil(kartIndex/perPage)
+  pageNote.Text=page.." / "..math.ceil(#cards/perPage)
+  for i,c in cards do
+   local on=math.ceil(i/perPage)==page
+   if on and not c.icon then c.icon=kartIcon(c.button,c.id,10,2,136,96) c.icon.ZIndex=c.button.ZIndex+1 end
+   if on and page~=shownPage then
+    local home=c.home or c.slot.Position
+    c.slot.Position=home+PX(0,26) tween(c.slot,.35,{Position=home},Style.Back)
+   end
+   c.slot.Visible=on
+  end
+  shownPage=page
  end
  local paints=frame(tray.frame,0,0,#Liveries.List*72+18,82) paints.Name="Paints"
  slab(paints,#Liveries.List*72+18,82,THEME.purple,30)
@@ -198,6 +221,7 @@ return function(p,gui,cam)
   stage.setKart(entry.id,quiet)
   kartName.Text=entry.name
   for k,card in cards do card.theme(k==i and "sun" or "white") end
+  showPage()
   if screen=="garage" then headingNote.Text=entry.blurb end
  end
 
@@ -356,15 +380,22 @@ return function(p,gui,cam)
    b.caption.Position=PX(tall and 62 or 84,7) b.caption.Size=PX(tall and 98 or 108,58)
   end
   menu.frame.Size=tall and PX(524,80) or PX(204,256)
-  -- Garage cards: one row, or two on a tall screen.
+  -- Garage: pages of five in one row, or of six in two rows on a tall screen.
+  perPage=tall and 6 or 5
   local per=tall and 3 or 5
-  for i,c in cards do
-   local row=math.floor((i-1)/per) local inRow=math.min(per,#cards-row*per)
-   local wide=tall and 510 or 840
-   c.slot.Position=PX(wide/2-(inRow*166-10)/2+((i-1)%per)*166,row*140)
-  end
-  local trayW,trayH=tall and 510 or 840,(tall and 280 or 140)+84
+  local trayW,cardTop=tall and 510 or 1010,tall and 104 or 30
+  local trayH=cardTop+(tall and 280 or 140)+84
   tray.frame.Size=PX(trayW,trayH)
+  for i,c in cards do
+   local page=math.floor((i-1)/perPage) local spot=i-1-page*perPage
+   local row=math.floor(spot/per)
+   local inRow=math.min(per,math.min(perPage,#cards-page*perPage)-row*per)
+   c.home=PX(trayW/2-(inRow*166-10)/2+(spot%per)*166,cardTop+row*140) c.slot.Position=c.home
+  end
+  pageBack.slot.Position=tall and PX(100,0) or PX(0,cardTop+18)
+  pageNext.slot.Position=tall and PX(trayW-176,0) or PX(trayW-76,cardTop+18)
+  pageNote.Position=PX(trayW/2-60,tall and 34 or 0)
+  shownPage=nil showPage()
   paints.Position=PX(trayW/2-paints.Size.X.Offset/2,trayH-82)
   -- Map card
   local mw=tall and 520 or 640
